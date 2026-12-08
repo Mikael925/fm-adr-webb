@@ -56,3 +56,4 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 .ctl .dd{display:flex;align-items:center;gap:6px;width:100%;background:var(--s2);color:var(--t);text-align:left}.ctl .dd .sp{flex:1}
 .ctl .row2{display:flex;gap:6px}.ctl .row2 button{flex:1;background:var(--s2);color:var(--m)}.ctl .row2 button.on{background:var(--btn);color:#fff;border-color:#fff}
 .menu-it.lv{display:flex;flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px}.menu-it.lv small{color:var(--m);font-size:12px;font-weight:400}
+.nod{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.nod button{min-height:40px;height:auto;padding:8px 10px;font-size:14px;text-align:left;background:var(--s2);color:var(--t)}
