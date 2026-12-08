@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.6.5';
+const VERSION = '0.7.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -383,7 +383,7 @@ const T = {
 };
 const LVL_EN = { 'Speciell tillämpning': 'Special application (SäkI Tp FG 13)', 'Värdeberäknad mängd': 'Calculated quantity, max 1000 (SäkI Tp FG 13 / ADR 1.1.3.6)', 'Undantag 1.1.3.6': 'Exemption ADR 1.1.3.6', 'ADR fullt ut': 'Full ADR' };
 function dgLine(e, lang) {
-  const l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.un];
+  const l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.id];
   const nm = en || e.sv;
   let c;
   if (e.c === '1') { const sub = l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)); c = e.cl + (sub.length ? ' (' + sub.join(', ') + ')' : ''); }
@@ -411,7 +411,7 @@ function dgDoc(lang) {
     [1, 2, 3, 4].forEach(c => { const q = r.items.filter(i => catOf(i.e) === c).reduce((a, i) => a + i.qty, 0); if (q) L(`${t.cat} ${c}: ${fmt(q)} × ${factor(c)} = ${fmt(q * factor(c))}`); });
     L(`${t.val}: ${fmt(r.points)}`, { bold: true });
   }
-  if (lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.un]))) { L(''); L(t.nolang, { size: 9 }); }
+  if (lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.id]))) { L(''); L(t.nolang, { size: 9 }); }
   L(''); L(''); L(`${t.sign}: ______________________________`); L('');
   L(`${t.foot}${VERSION}. ${t.chk}`, { size: 8 });
   return out;
@@ -446,6 +446,7 @@ function pdfBytes(lines) {
   for (const l of lines) { const size = l.size || 11; for (const part of wrapW(l.t || ' ', size, 495, l.bold)) { if (y < M + size) { pages.push([]); y = H - M; } pages[pages.length - 1].push({ x: M, y, size, bold: l.bold, t: part }); y -= size * 1.45; } }
   return pdfWrite(pages);
 }
+const today = () => new Date().toISOString().slice(0, 10);
 // Godsdeklaration: layout enligt ADR-S 5.4.5 (formulär för multimodal transport av farligt gods, UN/ECE)
 const MF = {
   sv: { h: 'FORMULÄR FÖR MULTIMODAL TRANSPORT AV FARLIGT GODS', cont: 'Fortsättning', f1: '1. Avsändare', f2: '2. Godsdeklarationsnummer', f3: (a, b) => `3. Sida ${a} av ${b} sidor`, f4: '4. Transportörens referensnummer', f5: '5. Speditörens referensnummer', f6: '6. Mottagare', f7: '7. Transportör (ifylles av transportören)',
@@ -468,7 +469,8 @@ const MF = {
     nex: 'net explosive mass', tot1: 'Total net explosive mass, Class 1', cat: 'Transport category', val: 'Calculated value (ADR 1.1.3.6.4)', lvl: 'Carriage under', road: 'Not applicable (road)' },
 };
 function dgForm(lang) {
-  const r = calc(), t = MF[lang], d = store.get('dg', {}), pages = [];
+  const r = calc(), t = MF[lang], d = store.get('dg', {}), pages = [], sig = store.get('dgsig', {});
+  const drawSig = (st, x, y, w, h) => (st || []).forEach(line => { for (let k = 1; k < line.length; k++) P.push({ l: [x + line[k - 1][0] * w, y + (1 - line[k - 1][1]) * h, x + line[k][0] * w, y + (1 - line[k][1]) * h], w: 1.1 }); });
   const X = 30, W = 535, TOP = 812, BOT = 30;
   let P;
   const txt = (x, y, s, size = 8, bold = false) => P.push({ t: s, x, y, size, bold });
@@ -477,7 +479,7 @@ function dgForm(lang) {
   const cell = (x, yT, w, h, lab, val, o = {}) => { box(x, yT - h, w, h); let used = para(x + 3, yT - 7, w - 6, lab, 5.8, false, 3); if (val) para(x + 4, yT - 9 - used, w - 8, val, o.size || 8.5, o.bold !== false, Math.max(1, Math.floor((h - used - 6) / ((o.size || 8.5) * 1.2)))); };
   // Varulista
   const rows = r.items.map(i => {
-    const e = i.e, l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.un];
+    const e = i.e, l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.id];
     const lab = e.c === '1' ? e.cl + l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)).map(x => ` (${x})`).join('') : (l.length ? l[0] + (l.length > 1 ? ' (' + l.slice(1).join(', ') + ')' : '') : e.c);
     const pg = /^I{1,3}$/.test(e.pg) ? ', ' + (lang === 'en' ? 'PG ' : 'FG ') + e.pg : '';
     const desc = `${i.pk ? fmt(i.pk) + ' ' + (i.pkd || (lang === 'en' ? 'packages' : 'kollin')) + ', ' : ''}UN ${e.un} ${en || e.sv}, ${lab}${pg}, ${e.tun ? '(' + e.tun + ')' : '(-)'}`;
@@ -535,13 +537,32 @@ function dgForm(lang) {
       box(X + 2 * w3, y - h3, w3, h3); para(X + 2 * w3 + 3, y - 8, w3 - 6, t.f22, 5.8, true, 2);
       const yy = y - 62;
       cell(X, yy, w3, 22, t.f20, d.packer || d.carrier, { size: 7.5 }); cell(X, yy - 22, w3, 22, t.nf, ''); cell(X, yy - 44, w3, 22, t.pd, ''); cell(X, yy - 66, w3, 22, t.sg, '');
-      cell(X + w3, yy, w3, 22, t.hn, d.carrier, { size: 7.5 }); cell(X + w3, yy - 22, w3, 22, t.vr, d.veh, { size: 7.5 }); cell(X + w3, yy - 44, w3, 22, t.sd, ''); cell(X + w3, yy - 66, w3, 22, t.drv, '');
-      cell(X + 2 * w3, y - 20, w3, 42, '', d.from, { size: 7.5 }); cell(X + 2 * w3, yy, w3, 22, t.nf, ''); cell(X + 2 * w3, yy - 22, w3, 22, t.pd, ''); cell(X + 2 * w3, yy - 44, w3, 44, t.sg, '');
+      cell(X + w3, yy, w3, 22, t.hn, d.carrier, { size: 7.5 }); cell(X + w3, yy - 22, w3, 22, t.vr, d.veh, { size: 7.5 }); cell(X + w3, yy - 44, w3, 22, t.sd, sig.s21 ? today() : '', { size: 7.5 }); cell(X + w3, yy - 66, w3, 22, t.drv, '');
+      cell(X + 2 * w3, y - 20, w3, 42, '', d.from, { size: 7.5 }); cell(X + 2 * w3, yy, w3, 22, t.nf, d.signer || '', { size: 7.5 }); cell(X + 2 * w3, yy - 22, w3, 22, t.pd, sig.s22 ? `${d.load ? d.load + ', ' : ''}${today()}` : '', { size: 7.5 }); cell(X + 2 * w3, yy - 44, w3, 44, t.sg, '');
+      drawSig(sig.s22, X + 2 * w3 + 6, yy - 84, w3 - 12, 32);
+      if (sig.s21) { drawSig(sig.s21, X + w3 + 50, yy - 86, w3 - 56, 14); }
       y -= h3 + 6;
     }
-    txt(X, BOT - 10, `FM-ADR webb v${VERSION} · ${lang === 'en' ? 'Layout: ADR 5.4.5 (UN/ECE). Check all data before carriage.' : 'Layout: ADR-S 5.4.5 (UN/ECE). Kontrollera alla uppgifter före transport.'}${lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.un])) ? ' Proper shipping names shown in Swedish.' : ''}`, 6);
+    txt(X, BOT - 10, `FM-ADR webb v${VERSION} · ${lang === 'en' ? 'Layout: ADR 5.4.5 (UN/ECE). Check all data before carriage.' : 'Layout: ADR-S 5.4.5 (UN/ECE). Kontrollera alla uppgifter före transport.'}${lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.id])) ? ' Proper shipping names shown in Swedish.' : ''}`, 6);
   });
   return pages;
+}
+function formSvg(pg) {
+  const col = f => 'rgb(' + f.split(' ').map(v => Math.round(v * 255)).join(',') + ')';
+  return `<svg viewBox="0 0 595 842" width="100%" xmlns="http://www.w3.org/2000/svg" style="background:#fff;display:block;border-radius:6px"><g font-family="Helvetica,Arial,sans-serif">${pg.map(o => o.r ? `<rect x="${o.r[0]}" y="${842 - o.r[1] - o.r[3]}" width="${o.r[2]}" height="${o.r[3]}" fill="${o.fill ? col(o.fill) : 'none'}" stroke="#000" stroke-width=".7"/>`
+    : o.l ? `<line x1="${o.l[0]}" y1="${842 - o.l[1]}" x2="${o.l[2]}" y2="${842 - o.l[3]}" stroke="#000" stroke-width="${o.w || .7}" stroke-linecap="round"/>`
+    : `<text x="${o.x}" y="${842 - o.y}" font-size="${o.size || 10}" font-weight="${o.bold ? 700 : 400}">${esc(o.t)}</text>`).join('')}</g></svg>`;
+}
+function dgPreview() { const el = $('#dgprev'); if (el) el.innerHTML = dgForm(S.dgLang || 'sv').map(formSvg).join('<div style="height:8px"></div>'); }
+function sigPad(id, key) {
+  const c = $('#' + id); if (!c) return;
+  const ctx = c.getContext('2d'), all = store.get('dgsig', {}); let st = all[key] || [], cur = null;
+  const draw = () => { ctx.clearRect(0, 0, c.width, c.height); ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round'; st.forEach(l => { ctx.beginPath(); l.forEach(([x, y], k) => k ? ctx.lineTo(x * c.width, y * c.height) : ctx.moveTo(x * c.width, y * c.height)); ctx.stroke(); }); };
+  const pt = e => { const b = c.getBoundingClientRect(); return [Math.round((e.clientX - b.left) / b.width * 1000) / 1000, Math.round((e.clientY - b.top) / b.height * 1000) / 1000]; };
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); cur = [pt(e)]; st.push(cur); e.preventDefault(); };
+  c.onpointermove = e => { if (!cur) return; cur.push(pt(e)); draw(); e.preventDefault(); };
+  c.onpointerup = c.onpointercancel = () => { if (!cur) return; cur = null; const a = store.get('dgsig', {}); a[key] = st; store.set('dgsig', a); dgPreview(); };
+  draw();
 }
 function dgPdf(lang) { savePdf(pdfWrite(dgForm(lang)), `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`); }
 
@@ -573,8 +594,12 @@ function dgSheet(lang = S.dgLang || 'sv') {
   sheet(`<h2>Godsdeklaration</h2>${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
   <div class="col">${inp('from', 'Avsändare: namn och adress')}${inp('to', 'Mottagare: namn och adress')}${inp('carrier', 'Transportör / förband (frivilligt)')}${inp('veh', 'Fordon / reg.nr (frivilligt)')}${inp('docnr', '2. Godsdeklarationsnummer (frivilligt)')}${inp('ref', '4. Referensnummer (frivilligt)')}${inp('load', '11. Lastningsplats')}${inp('dest', '12–13. Lossningsplats / bestämmelseort')}${inp('note', '9. Övrig hanteringsinformation (frivilligt)')}</div>
   <h2>Kollin</h2>${r.items.map(i => `<div class="card"><b>UN ${esc(i.e.un)}</b> <span class="muted">${esc(i.name || nameOf(i.e))}</span><div class="row" style="margin-top:6px"><input type="number" inputmode="numeric" style="width:90px" data-act="dgpk" data-i="${i.idx}" placeholder="Antal" value="${i.pk || ''}"><input type="text" class="grow" data-act="dgpkd" data-i="${i.idx}" placeholder="Typ, t.ex. lådor (4G)" value="${esc(i.pkd || '')}"></div></div>`).join('')}
-  <p class="muted">PDF:en följer formuläret i ADR-S 5.4.5 (UN/ECE, används i hela EU).</p><h2>Innehåll</h2><div class="card doc">${dgDoc(lang).map(l => `<div style="${l.bold ? 'font-weight:700;' : ''}${l.size ? 'font-size:' + Math.round(l.size * 1.2) + 'px' : ''}">${esc(l.t) || '&nbsp;'}</div>`).join('')}</div>
-  <button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 1.1.3.6')}`);
+  <h2>Underskrift</h2><div class="muted">Skriv med fingret. Avsändare (ruta 22) och förare (ruta 21).</div>
+  ${inp('signer', 'Den intygandes namn och funktion (ruta 22)')}
+  ${['s22', 's21'].map(k => `<div class="row" style="margin-top:8px"><b class="grow">${k === 's22' ? 'Avsändare' : 'Förare'}</b><button class="small" data-act="sigclr" data-k="${k}">Rensa</button></div><canvas id="sig_${k}" width="600" height="200" class="sig"></canvas>`).join('')}
+  <h2>Förhandsvisning</h2><div class="muted">Formulär enligt ADR-S 5.4.5 (UN/ECE, används i hela EU).</div><div id="dgprev" class="card" style="padding:6px;background:#fff"></div>
+  <button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
+  dgPreview(); sigPad('sig_s22', 's22'); sigPad('sig_s21', 's21');
 }
 
 async function updateApp() {
@@ -635,6 +660,7 @@ document.addEventListener('click', ev => {
     case 'upd': if (confirm('Uppdatera till senaste versionen?\n\nKräver internet.\n\nVARNING: Sparade data kan försvinna (mallar, last, egen lista). Spara viktiga mallar på annat sätt först.')) updateApp(); break;
     case 'dg': dgSheet(); break;
     case 'dglang': dgSheet(b.dataset.v); break;
+    case 'sigclr': { const a = store.get('dgsig', {}); delete a[b.dataset.k]; store.set('dgsig', a); sigPad('sig_' + b.dataset.k, b.dataset.k); dgPreview(); break; }
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': sumPdf(); break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
