@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.8.0';
+const VERSION = '0.8.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -608,6 +608,9 @@ async function updateApp() {
   toast('Uppdaterar…');
   try { const rs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
+  // Hämta alla filer från nätet (förbi webbläsarens cache), sedan ladda om.
+  const F = ['./', 'index.html', 'style.css', 'app.js', 'sw.js', 'manifest.json', 'data/adr.json', 'data/info.json', 'data/amkat.csv', 'data/en_names.json'];
+  try { await Promise.all(F.map(f => fetch(f, { cache: 'reload' }))); } catch (e) {}
   location.replace(location.pathname + '?v=' + Date.now());
 }
 // ---------- Popup ----------
