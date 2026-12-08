@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -369,7 +369,8 @@ function viewSummary() {
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(i.qty * factor(catOf(i.e)))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
   h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>Godsdeklaration (svenska / English) + PDF</button>`;
-  h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Skriv ut / spara PDF</button>`;
+  h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>`;
+  if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
   return h;
 }
@@ -420,7 +421,7 @@ function pdfBytes(lines) {
   let y = H - M;
   const wrap = (s, size) => { const max = Math.floor((W - 2 * M) / (size * 0.5)); const out = []; let cur = ''; for (const w of s.split(' ')) { if ((cur + ' ' + w).trim().length > max && cur) { out.push(cur); cur = '    ' + w; } else cur = (cur ? cur + ' ' : '') + w; } out.push(cur); return out; };
   for (const l of lines) { const size = l.size || 11; for (const part of wrap(l.t || ' ', size)) { if (y < M + size) { pages.push([]); y = H - M; } pages[pages.length - 1].push({ x: M, y, size, bold: l.bold, t: part }); y -= size * 1.45; } }
-  const enc = s => s.replace(/[^\x20-\xff]/g, c => ({ '–': '\x96', '—': '\x97', '…': '\x85', '’': '\x92', '·': '\xb7', '×': '\xd7' }[c] || '?')).replace(/([\\()])/g, '\\$1');
+  const enc = s => s.replace(/[^\x20-\xff]/g, c => ({ '•': '\x95', '–': '\x96', '—': '\x97', '…': '\x85', '’': '\x92', '·': '\xb7', '×': '\xd7' }[c] || '?')).replace(/([\\()])/g, '\\$1');
   const objs = [];
   const add = s => { objs.push(s); return objs.length; };
   const fR = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
@@ -436,12 +437,28 @@ function pdfBytes(lines) {
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
   return Uint8Array.from(out, c => c.charCodeAt(0) & 255);
 }
-function dgPdf(lang) {
-  const blob = new Blob([pdfBytes(dgDoc(lang))], { type: 'application/pdf' });
-  const name = `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`;
+function dgPdf(lang) { savePdf(pdfBytes(dgDoc(lang)), `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`); }
+
+function sumPdf() {
+  const r = calc(), L = [], mk = marking(r);
+  const A = (t, o = {}) => L.push({ t, ...o });
+  A('FM-ADR – Sammanfattning', { size: 16, bold: true }); A(`${new Date().toISOString().slice(0, 10)} · ${r.name} · ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'} · ${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}`, { size: 10 }); A('');
+  A('Last', { size: 13, bold: true });
+  r.items.forEach(i => A(`UN ${i.e.un} ${i.name || nameOf(i.e)} · ${variant(i.e)} · ${fmt(i.qty)} ${unitFor(i.e)} · ${fmt(i.qty * factor(catOf(i.e)))} p`));
+  if (r.warn.length) { A(''); A('Varningar', { size: 13, bold: true }); r.warn.forEach(w => A(`• ${w.t} (${w.s})`)); }
+  A(''); A(`Fordon: ${(VEH.find(v => v[0] === S.veh) || [, ''])[1]}`, { size: 13, bold: true }); mk.txt.forEach(([t, s]) => A(`• ${t} (${s})`));
+  A(''); A('Gör på fordonet', { size: 13, bold: true }); r.req.forEach((q, n) => A(`${n + 1}. ${q.t} (${q.s})`));
+  A(''); A(`FM-ADR webb v${VERSION}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.`, { size: 8 });
+  savePdf(pdfBytes(L), `FM-ADR-sammanfattning-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+const inApp = () => /Instagram|FBAN|FBAV|FB_IAB|Messenger|Snapchat|Line\/|TikTok|; wv\)/i.test(navigator.userAgent);
+function savePdf(bytes, name) {
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  if (inApp()) toast('Öppna sidan i Chrome eller Safari om PDF inte sparas.');
   const f = new File([blob], name, { type: 'application/pdf' });
-  if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) { navigator.share({ files: [f], title: name }).catch(() => {}); return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) { navigator.share({ files: [f], title: name }).catch(() => dl()); return; }
+  dl();
+  function dl() { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
 }
 function dgSheet(lang = S.dgLang || 'sv') {
   S.dgLang = lang;
@@ -504,7 +521,7 @@ document.addEventListener('click', ev => {
     case 'dg': dgSheet(); break;
     case 'dglang': dgSheet(b.dataset.v); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
-    case 'print': window.print(); break;
+    case 'print': sumPdf(); break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
 });
