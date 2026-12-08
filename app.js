@@ -99,6 +99,9 @@ function calc() {
   if (c1 && c1.mixed) W(`Klass 1 med olika underklasser (${c1.divs.join(', ')}). Hela lasten räknas och märks som ${c1.div}${c1.grp}.${c1.rule15 ? ' Regel: 1.5D tillsammans med 1.2 räknas som 1.1.' : ' Farligaste underklassen gäller (1.1, 1.5, 1.2, 1.3, 1.6, 1.4).'}`, 'ADR-S 5.3.1.1.2, 7.5.5.2.2');
   const expl = items.filter(i => i.e.c === '1');
   mixCheck(items).forEach(m => m.bad ? warn.unshift({ t: 'FÖRBJUDET: ' + m.t, s: m.s }) : W(m.t, m.s));
+  const exr = exCheck({ items });
+  if (exr && exr.over) warn.unshift({ t: `FÖRBJUDET: ${fmt(exr.kg)} kg explosivämne (${exr.key}) är mer än EX/III får lasta (${fmt(exr.iii)} kg).`, s: 'ADR-S 7.5.5.2.1' });
+  else if (exr && exr.iiiOnly) W(`${fmt(exr.kg)} kg explosivämne (${exr.key}): fordonet måste vara EX/III.`, 'ADR-S 7.5.5.2.1');
   if (expl.length) W('Klass 1: kontrollera transportskydd för ammunition.', 'H SÄK VapAm kap 5');
   if (items.some(i => catOf(i.e) < 0)) W('En artikel saknar transportkategori. Kontrollera i ADR-S tabell A.', 'ADR-S 3.2');
   if (over) warn.unshift({ t: `Lasten får inte köras som ${name}. Minska lasten eller välj ADR fullt.`, s: src });
@@ -164,6 +167,35 @@ function mixCheck(items) {
   return out;
 }
 
+
+
+// EX/II och EX/III (ADR-S 7.5.5.2.1, 7.5.5.2.2, V2)
+const EXL = { II: { '1.1A': 6.25, '1.1': 1000, '1.2': 3000, '1.3': 5000, '1.4': 15000, '1.5': 5000, '1.6': 5000 }, III: { '1.1A': 18.75, '1.1': 16000, '1.2': 16000, '1.3': 16000, '1.4': 16000, '1.5': 16000, '1.6': 16000 } };
+function exCheck(r) {
+  const ex = r.items.filter(i => i.e.c === '1' && /^1\.[1-6]/.test(i.e.cl || ''));
+  if (!ex.length) return null;
+  const notS = ex.filter(i => !i.e.cl.endsWith('S'));
+  const kg = notS.reduce((a, i) => a + i.qty, 0);
+  if (!notS.length) return { kg: 0, key: '1.4S', ii: Infinity, iii: Infinity, need: 'Bara 1.4S: ingen gräns för mängden.' };
+  const c1 = class1Div(notS.map(i => i));
+  const key = c1.div === '1.1' && notS.some(i => i.e.cl === '1.1A') ? '1.1A' : c1.div;
+  const ii = EXL.II[key], iii = EXL.III[key];
+  const need = kg <= ii ? 'EX/II eller EX/III räcker.' : kg <= iii ? 'EX/III krävs. EX/II räcker inte.' : 'För mycket för en transportenhet. Dela lasten.';
+  return { kg, key, ii, iii, need, over: kg > iii, iiiOnly: kg > ii };
+}
+function exCard(r) {
+  const x = exCheck(r); if (!x) return '';
+  const f = v => v === Infinity ? 'obegränsat' : fmt(v) + ' kg';
+  return `<div class="card"><b>Klass 1: fordon EX/II eller EX/III</b>
+  <div>Nettovikt explosivämne (utan grupp S): <b>${fmt(x.kg)} kg</b>. Räknas som: <b>${esc(x.key)}</b></div>
+  <table class="ex"><tr><th></th><th>Högst</th><th></th></tr>
+  <tr><td>EX/II</td><td>${f(x.ii)}</td><td class="${x.kg > x.ii ? 'no' : 'ok'}">${x.kg > x.ii ? '✕' : '✓'}</td></tr>
+  <tr><td>EX/III</td><td>${f(x.iii)}</td><td class="${x.kg > x.iii ? 'no' : 'ok'}">${x.kg > x.iii ? '✕' : '✓'}</td></tr></table>
+  <div class="${x.over ? 'no' : ''}"><b>${esc(x.need)}</b></div>
+  <div class="muted">EX/II + EX/III i samma ekipage: gränsen för EX/II gäller för hela ekipaget. Gäller gods med V2 i tabell A kolumn 16. Släp (inte påhängsvagn) som är EX/II eller EX/III får dras av annan bil.</div>
+  <details class="sub"><summary>Hela tabellen</summary><table class="ex"><tr><th>Riskgrupp</th><th>EX/II</th><th>EX/III</th></tr>${Object.keys(EXL.II).map(k => `<tr${k === x.key ? ' class="on"' : ''}><td>${k}${k === '1.1' ? ' (ej A)' : k === '1.4' ? ' (ej S)' : ''}</td><td>${fmt(EXL.II[k])}</td><td>${fmt(EXL.III[k])}</td></tr>`).join('')}<tr><td>1.4S</td><td>obegränsat</td><td>obegränsat</td></tr></table></details>
+  ${src('ADR-S 7.5.5.2.1, 7.5.5.2.2, 7.2.4 V2')}</div>`;
+}
 
 // ---------- Fordon och märkning (ADR-S 5.3.1, 5.3.2) ----------
 const VEH = [['van', 'Skåpbil'], ['truck', 'Lastbil'], ['trailer', 'Lastbil + släp'], ['hook', 'Lastväxlare + container'], ['tankc', 'Tankcontainer (t.ex. FoBu)'], ['tank', 'Tankbil']];
@@ -297,6 +329,7 @@ function viewRakna() {
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="${r.over ? 'no' : ''}">${esc(r.reason)}</div>${src(r.src)}</div>`;
   if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
+  h += exCard(r);
   h += `<h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last. Sök och lägg till artikel nedan.</div>`;
   h += r.items.map(i => {
@@ -330,6 +363,7 @@ function viewSummary() {
   h += `<h2>Fordonet och märkning</h2><div class="seg wrap">${VEH.map(([v, t]) => `<button data-act="veh" data-v="${v}" class="${v === S.veh ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   if (r.items.length) h += `<div class="card">${vehSvg(mk)}${mk.txt.map(([t, s]) => `<div class="para">${esc(t)}${src(s)}</div>`).join('')}
   <div style="margin-top:6px">Etiketter på kolli:</div>${r.labels.map(l => `<div class="row">${labHtml(l)}<span>${esc(l)} – ${esc(labelMeaning(l))}</span></div>`).join('') || '<div class="muted">–</div>'}${src('ADR-S 5.2.2')}</div>`;
+  h += exCard(r);
   if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(i.qty * factor(catOf(i.e)))} p</span></div>`).join('') || '<span class="muted">–</span>'}
