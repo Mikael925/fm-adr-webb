@@ -36,3 +36,11 @@ table.ex{width:100%;border-collapse:collapse;margin:8px 0}table.ex td,table.ex t
 .tb{font-size:12px;font-weight:600;color:var(--m);border:1px solid var(--bb);border-radius:8px;padding:3px 8px}
 .sig{width:100%;height:140px;background:#fff;border-radius:10px;touch-action:none;display:block;margin-top:6px;border:2px dashed #888}
 .stepnav{display:flex;gap:10px;margin:18px 0 8px}.stepnav>*{flex:1}.stepnav button{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px}.stepnav small{font-size:13px;font-weight:500;color:#ccc}.stepnav button[disabled]{opacity:.4}
+nav#tabs{gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+nav#tabs button{flex:1;background:var(--btn);color:#fff;border:1px solid var(--bb);border-radius:12px;min-height:60px;font-size:17px;font-weight:700;flex-direction:column;justify-content:center;gap:0}
+nav#tabs button small{font-size:12px;font-weight:500;color:#ccc}
+nav#tabs button.menu{flex:0 0 76px;background:var(--s2);color:var(--t)}nav#tabs button.menu small{color:var(--m);font-size:10px}
+nav#tabs button[disabled]{opacity:.35}
+body.light nav#tabs button{color:#fff}body.light nav#tabs button.menu{color:#111}
+.menu-it{display:flex;align-items:center;gap:12px;justify-content:flex-start}.menu-it svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2}.menu-it.on{border-color:#fff}
+main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}

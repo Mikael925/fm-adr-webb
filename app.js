@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.7.1';
+const VERSION = '0.8.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -12,7 +12,7 @@ const store = {
 
 let DB = null, INFO = [];
 const S = {
-  tab: store.get('tab', 0), q: '', addQ: '',
+  tab: Math.min(2, store.get('tab', 0)), q: '', addQ: '',
   items: store.get('items', []), // {id, qty, name, pcs, kgpc}
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
   tank: false, heavy: false, tpl: null, veh: store.get('veh', 'truck'),
@@ -292,13 +292,13 @@ function viewSearch() {
   <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Snabbval</b><div class="row" style="flex-wrap:wrap;margin-top:8px">${['diesel', 'skarp', 'handgranat', 'brandsläckare', 'orange skylt', 'olycka'].map(x => `<button class="small" data-act="q" data-q="${x}">${x}</button>`).join('')}</div></div>
-    <details open><summary>💡 Du vet väl om att…</summary><div>
+    <details><summary>💡 Du vet väl om att…</summary><div>
     <div class="para"><b>Du kan använda FM-ADR utan internet.</b>Gör så här en gång, med internet:</div>
     <div class="para"><b>iPhone (Safari)</b>1. Öppna sidan i Safari.<br>2. Tryck på Dela (fyrkant med pil upp).<br>3. Tryck på "Lägg till på hemskärmen".<br>4. Tryck på "Lägg till".</div>
     <div class="para"><b>Android (Chrome)</b>1. Öppna sidan i Chrome.<br>2. Tryck på menyn (tre punkter).<br>3. Tryck på "Installera app" eller "Lägg till på startskärmen".</div>
     <div class="para"><b>Starta sedan från ikonen</b>Appen fungerar nu utan internet. Data finns i telefonen.</div>
-    <div class="para"><b>OBS</b>• Öppna appen en gång med internet först. Annars finns inga data i telefonen.<br>• Nya versioner kommer bara när du har internet. Öppna appen med internet ibland.<br>• Om du tömmer webbläsarens data, tas appens data bort. Din last och egna lista tas också bort.<br>• Länkar till böcker under ADR-info kräver internet.</div>
-    </div></details>`;
+    <div class="para"><b>OBS</b>• Öppna appen en gång med internet först. Annars finns inga data i telefonen.<br>• Nya versioner kommer bara när du har internet. Öppna appen med internet ibland.<br>• Om du tömmer webbläsarens data, tas appens data bort. Din last och egna lista tas också bort.<br>• Länkar under Böcker kräver internet.</div>
+    </div></details>` + infoBody();
   } else {
     const info = searchInfo(q), ow = searchOwn(q, 10), adr = searchAdr(q, 15);
     if (info.length) h += `<h2>Svar från inbyggd text</h2>` + info.map(({ s, p }) => `<div class="card"><b>${esc(p.t)}</b><div>${esc(p.x)}</div>${src(p.s)}<div class="src">${esc(s.title)}</div></div>`).join('');
@@ -309,8 +309,8 @@ function viewSearch() {
   return h;
 }
 
-function viewInfo() {
-  return `<h1>ADR-info</h1>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('')
+function infoBody() {
+  return `<h2>ADR-info</h2>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('')
     + `<h2>Böcker</h2><p class="muted">Officiella källor. Öppnas på internet.</p>` + BOOKS.map(b => `<a class="hit btn" href="${b[2]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(b[0])}</b><br><span class="muted">${esc(b[1])}</span></a>`).join('')
     + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div>`;
 }
@@ -346,7 +346,6 @@ function viewRakna() {
   if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
   h += exCard(r);
   if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
-  h += stepNav(null, ['go3', 'Sammanfattning']);
   return h;
 }
 function addResults() {
@@ -374,7 +373,6 @@ function viewSummary() {
   h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>`;
   if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
-  h += stepNav(['go2', 'Räkna'], ['dg', 'Godsdeklaration', r.items.length ? '' : 'disabled']);
   return h;
 }
 
@@ -630,7 +628,7 @@ function explainSheet() {
 // ---------- Händelser ----------
 function addItem(id, name = '', kgpc = 0) {
   S.items.push({ id, qty: kgpc > 0 ? kgpc : 1, name, pcs: kgpc > 0 ? 1 : 0, kgpc });
-  S.addQ = ''; S.tab = 2; save(); render();
+  S.addQ = ''; S.tab = 1; save(); render();
   toast('Tillagd i Räkna');
 }
 function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#3a3a3a;color:#fff;padding:10px 16px;border-radius:12px;z-index:10'; document.body.appendChild(d); setTimeout(() => d.remove(), 1600); }
@@ -638,7 +636,7 @@ function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove())
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act],[data-tab]');
   if (!b) { if (ev.target.id === 'sheet') closeSheet(); return; }
-  if (b.dataset.tab) { S.tab = +b.dataset.tab; save(); render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.tab) { closeSheet(); S.tab = +b.dataset.tab; save(); render(); window.scrollTo(0, 0); return; }
   const a = b.dataset.act, i = +b.dataset.i;
   const it = S.items[i];
   switch (a) {
@@ -660,7 +658,8 @@ document.addEventListener('click', ev => {
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
     case 'close': closeSheet(); break;
-    case 'go2': case 'go3': closeSheet(); S.tab = b.dataset.act === 'go2' ? 2 : 3; save(); render(); window.scrollTo(0, 0); break;
+    case 'menu': menuSheet(); break;
+    case 'go2': case 'go3': closeSheet(); S.tab = b.dataset.act === 'go2' ? 1 : 2; save(); render(); window.scrollTo(0, 0); break;
     case 'upd': if (confirm('Uppdatera till senaste versionen?\n\nKräver internet.\n\nVARNING: Sparade data kan försvinna (mallar, last, egen lista). Spara viktiga mallar på annat sätt först.')) updateApp(); break;
     case 'dg': dgSheet(); break;
     case 'dglang': dgSheet(b.dataset.v); break;
@@ -704,9 +703,20 @@ async function importCsv(file) {
   render();
 }
 
+const TABN = ['Start', 'Räkna', 'Sammanfattning'];
+const TABI = ['<path d="M3 11l9-8 9 8M5 9v12h5v-6h4v6h5V9"/>', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>', '<rect x="2" y="7" width="13" height="10"/><path d="M15 10h4l3 3v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'];
+function navBar() {
+  const t = S.tab, hasLoad = S.items.length > 0;
+  const back = t > 0 ? `<button data-tab="${t - 1}">‹ Bakåt<small>${TABN[t - 1]}</small></button>` : '<button disabled>‹ Bakåt<small>&nbsp;</small></button>';
+  const next = t < 2 ? `<button data-tab="${t + 1}">Nästa ›<small>${TABN[t + 1]}</small></button>` : `<button data-act="dg" ${hasLoad ? '' : 'disabled'}>Nästa ›<small>Godsdeklaration</small></button>`;
+  return back + `<button class="menu" data-act="menu" aria-label="Meny"><svg viewBox="0 0 24 24">${TABI[t]}</svg><small>${TABN[t]}</small></button>` + next;
+}
+function menuSheet() {
+  sheet(`<h2>Gå till</h2>${TABN.map((n, i) => `<button class="big menu-it ${i === S.tab ? 'on' : ''}" data-tab="${i}"><svg viewBox="0 0 24 24">${TABI[i]}</svg> ${n}</button>`).join('')}<button class="big menu-it" data-act="dg" ${S.items.length ? '' : 'disabled'}>📄 Godsdeklaration</button>`);
+}
 function render() {
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', +b.dataset.tab === S.tab));
-  $('#view').innerHTML = [viewSearch, viewInfo, viewRakna, viewSummary][S.tab]();
+  $('#tabs').innerHTML = navBar();
+  $('#view').innerHTML = [viewSearch, viewRakna, viewSummary][S.tab]();
 }
 
 (async function init() {
