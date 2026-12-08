@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.5.2';
+const VERSION = '0.6.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -288,7 +288,7 @@ function ownHit(a, i) {
 
 function viewSearch() {
   const q = S.q;
-  let h = `<h1>FM-ADR</h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
+  let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
   <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Snabbval</b><div class="row" style="flex-wrap:wrap;margin-top:8px">${['diesel', 'skarp', 'handgranat', 'brandsläckare', 'orange skylt', 'olycka'].map(x => `<button class="small" data-act="q" data-q="${x}">${x}</button>`).join('')}</div></div>
@@ -368,9 +368,90 @@ function viewSummary() {
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(i.qty * factor(catOf(i.e)))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
+  h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>Godsdeklaration (svenska / English) + PDF</button>`;
   h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Skriv ut / spara PDF</button>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
   return h;
+}
+
+
+// ---------- Godsdeklaration (ADR-S 5.4.1) + PDF ----------
+const T = {
+  sv: { title: 'GODSDEKLARATION', sub: 'Transportdokument för farligt gods (ADR-S 5.4.1)', from: 'Avsändare', to: 'Mottagare', date: 'Datum', veh: 'Fordon / reg.nr', goods: 'Farligt gods', pk: 'Antal kollin', qty: 'Mängd', nex: 'Nettovikt explosivämne', tot1: 'Total nettovikt explosivämne, klass 1', lvl: 'Transport enligt', cat: 'Transportkategori', val: 'Beräknat värde', sign: 'Avsändarens underskrift', foot: 'Skapad med FM-ADR webb v', chk: 'Kontrollera alla uppgifter före transport.', nolang: '' },
+  en: { title: 'TRANSPORT DOCUMENT', sub: 'Dangerous goods (ADR 5.4.1)', from: 'Consignor', to: 'Consignee', date: 'Date', veh: 'Vehicle / reg. no.', goods: 'Dangerous goods', pk: 'Number of packages', qty: 'Quantity', nex: 'Net explosive mass', tot1: 'Total net explosive mass, Class 1', lvl: 'Carriage under', cat: 'Transport category', val: 'Calculated value', sign: "Consignor's signature", foot: 'Created with FM-ADR web v', chk: 'Check all data before carriage.', nolang: 'Name in Swedish: English name not yet in the app.' },
+};
+const LVL_EN = { 'Speciell tillämpning': 'Special application (SäkI Tp FG 13)', 'Värdeberäknad mängd': 'Calculated quantity, max 1000 (SäkI Tp FG 13 / ADR 1.1.3.6)', 'Undantag 1.1.3.6': 'Exemption ADR 1.1.3.6', 'ADR fullt ut': 'Full ADR' };
+function dgLine(e, lang) {
+  const l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.un];
+  const nm = en || e.sv;
+  let c;
+  if (e.c === '1') { const sub = l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)); c = e.cl + (sub.length ? ' (' + sub.join(', ') + ')' : ''); }
+  else c = l.length ? l[0] + (l.length > 1 ? ' (' + l.slice(1).join(', ') + ')' : '') : e.c;
+  return `UN ${e.un} ${nm}, ${c}${e.pg && /^I{1,3}$/.test(e.pg) ? ', ' + (lang === 'en' ? 'PG ' : 'FG ') + e.pg : ''}${e.tun ? ', (' + e.tun + ')' : ', (-)'}`;
+}
+function dgDoc(lang) {
+  const r = calc(), t = T[lang], d = store.get('dg', {}), out = [];
+  const L = (x, o = {}) => out.push({ t: x, ...o });
+  L(t.title, { size: 18, bold: true }); L(t.sub, { size: 10 }); L('');
+  L(`${t.from}: ${d.from || '…'}`, { bold: true }); L(`${t.to}: ${d.to || '…'}`, { bold: true });
+  L(`${t.date}: ${new Date().toISOString().slice(0, 10)}     ${t.veh}: ${d.veh || '…'}`); L('');
+  L(t.goods, { size: 13, bold: true });
+  r.items.forEach((i, n) => {
+    L(`${n + 1}. ${dgLine(i.e, lang)}`, { bold: true });
+    const pk = i.pk ? `${t.pk}: ${fmt(i.pk)} ${i.pkd || ''}` : '';
+    const q = i.e.c === '1' ? `${t.nex}: ${fmt(i.qty)} kg` : `${t.qty}: ${fmt(i.qty)} ${i.e.c === '3' ? 'l' : 'kg / l'}`;
+    L(`    ${[pk, q].filter(Boolean).join('   ·   ')}${i.name && i.name !== nameOf(i.e) ? '   ·   ' + i.name : ''}`);
+  });
+  const ex = r.items.filter(i => i.e.c === '1');
+  if (ex.length) { L(''); [...new Set(ex.map(i => i.e.un))].forEach(un => L(`${t.nex} UN ${un}: ${fmt(ex.filter(i => i.e.un === un).reduce((a, i) => a + i.qty, 0))} kg`)); L(`${t.tot1}: ${fmt(ex.reduce((a, i) => a + i.qty, 0))} kg`, { bold: true }); }
+  L('');
+  L(`${t.lvl}: ${lang === 'en' ? LVL_EN[r.name] || r.name : r.name + (S.mode === 'MIL' && r.level !== 'FULL' ? ' (SäkI Tp FG 13)' : '')}`, { bold: true });
+  if (r.level !== 'FULL') {
+    [1, 2, 3, 4].forEach(c => { const q = r.items.filter(i => catOf(i.e) === c).reduce((a, i) => a + i.qty, 0); if (q) L(`${t.cat} ${c}: ${fmt(q)} × ${factor(c)} = ${fmt(q * factor(c))}`); });
+    L(`${t.val}: ${fmt(r.points)}`, { bold: true });
+  }
+  if (lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.un]))) { L(''); L(t.nolang, { size: 9 }); }
+  L(''); L(''); L(`${t.sign}: ______________________________`); L('');
+  L(`${t.foot}${VERSION}. ${t.chk}`, { size: 8 });
+  return out;
+}
+function pdfBytes(lines) {
+  const W = 595, H = 842, M = 50, pages = [[]];
+  let y = H - M;
+  const wrap = (s, size) => { const max = Math.floor((W - 2 * M) / (size * 0.5)); const out = []; let cur = ''; for (const w of s.split(' ')) { if ((cur + ' ' + w).trim().length > max && cur) { out.push(cur); cur = '    ' + w; } else cur = (cur ? cur + ' ' : '') + w; } out.push(cur); return out; };
+  for (const l of lines) { const size = l.size || 11; for (const part of wrap(l.t || ' ', size)) { if (y < M + size) { pages.push([]); y = H - M; } pages[pages.length - 1].push({ x: M, y, size, bold: l.bold, t: part }); y -= size * 1.45; } }
+  const enc = s => s.replace(/[^\x20-\xff]/g, c => ({ '–': '\x96', '—': '\x97', '…': '\x85', '’': '\x92', '·': '\xb7', '×': '\xd7' }[c] || '?')).replace(/([\\()])/g, '\\$1');
+  const objs = [];
+  const add = s => { objs.push(s); return objs.length; };
+  const fR = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const fB = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const pagesId = objs.length + 1; objs.push(null);
+  const kids = [];
+  pages.forEach(pg => { const c = 'BT\n' + pg.map(o => `/${o.bold ? 'F2' : 'F1'} ${o.size} Tf 1 0 0 1 ${o.x} ${o.y.toFixed(1)} Tm (${enc(o.t)}) Tj`).join('\n') + '\nET'; const cs = add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`); kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R >> >> /Contents ${cs} 0 R >>`)); });
+  objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
+  const cat = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  let out = '%PDF-1.4\n', offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
+  return Uint8Array.from(out, c => c.charCodeAt(0) & 255);
+}
+function dgPdf(lang) {
+  const blob = new Blob([pdfBytes(dgDoc(lang))], { type: 'application/pdf' });
+  const name = `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`;
+  const f = new File([blob], name, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/i.test(navigator.userAgent)) { navigator.share({ files: [f], title: name }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function dgSheet(lang = S.dgLang || 'sv') {
+  S.dgLang = lang;
+  const d = store.get('dg', {}), r = calc();
+  const inp = (k, ph) => `<input type="text" data-act="dgf" data-k="${k}" placeholder="${ph}" value="${esc(d[k] || '')}">`;
+  sheet(`<h2>Godsdeklaration</h2>${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
+  <div class="col">${inp('from', 'Avsändare: namn och adress')}${inp('to', 'Mottagare: namn och adress')}${inp('veh', 'Fordon / reg.nr (frivilligt)')}</div>
+  <h2>Kollin</h2>${r.items.map(i => `<div class="card"><b>UN ${esc(i.e.un)}</b> <span class="muted">${esc(i.name || nameOf(i.e))}</span><div class="row" style="margin-top:6px"><input type="number" inputmode="numeric" style="width:90px" data-act="dgpk" data-i="${i.idx}" placeholder="Antal" value="${i.pk || ''}"><input type="text" class="grow" data-act="dgpkd" data-i="${i.idx}" placeholder="Typ, t.ex. lådor (4G)" value="${esc(i.pkd || '')}"></div></div>`).join('')}
+  <h2>Förhandsvisning</h2><div class="card doc">${dgDoc(lang).map(l => `<div style="${l.bold ? 'font-weight:700;' : ''}${l.size ? 'font-size:' + Math.round(l.size * 1.2) + 'px' : ''}">${esc(l.t) || '&nbsp;'}</div>`).join('')}</div>
+  <button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 1.1.3.6')}`);
 }
 
 // ---------- Popup ----------
@@ -420,6 +501,9 @@ document.addEventListener('click', ev => {
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
     case 'close': closeSheet(); break;
+    case 'dg': dgSheet(); break;
+    case 'dglang': dgSheet(b.dataset.v); break;
+    case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': window.print(); break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
@@ -430,6 +514,9 @@ document.addEventListener('change', ev => {
   else if (a === 'heavy') { S.heavy = t.checked; render(); }
   else if (a === 'setqty') { S.items[i].qty = Math.max(0, num(t.value)); if (S.items[i].kgpc) S.items[i].pcs = S.items[i].qty / S.items[i].kgpc; save(); render(); }
   else if (a === 'setpcs') { const x = S.items[i]; x.pcs = Math.max(0, num(t.value)); x.qty = Math.round(x.pcs * x.kgpc * 1000) / 1000; save(); render(); }
+  else if (a === 'dgf') { const d = store.get('dg', {}); d[t.dataset.k] = t.value.trim(); store.set('dg', d); dgSheet(); }
+  else if (a === 'dgpk') { S.items[i].pk = Math.max(0, num(t.value)); save(); dgSheet(); }
+  else if (a === 'dgpkd') { S.items[i].pkd = t.value.trim(); save(); dgSheet(); }
   else if (t.id === 'csv' && t.files[0]) importCsv(t.files[0]);
 });
 document.addEventListener('input', ev => {
@@ -465,6 +552,7 @@ function render() {
   const [a, i] = await Promise.all([fetch('data/adr.json').then(r => r.json()), fetch('data/info.json').then(r => r.json())]);
   AMKAT = parseCsv(await fetch('data/amkat.csv').then(r => r.ok ? r.text() : '').catch(() => ''));
   DB = a; DB.byId = new Map(a.rows.map(r => [r.id, r])); INFO = i;
+  DB.en = await fetch('data/en_names.json').then(r => r.ok ? r.json() : null).catch(() => null);
   S.items = S.items.filter(x => DB.byId.has(x.id));
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

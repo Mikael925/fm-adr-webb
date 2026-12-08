@@ -32,3 +32,5 @@ details{background:var(--s);border:1px solid var(--b);border-radius:14px;margin:
 .info-btn{width:44px;height:44px;min-height:44px;border-radius:22px;padding:0;font-style:italic;font-size:20px}
 @media print{nav,#sheet,button{display:none!important}body{background:#fff;color:#000}.card{border:1px solid #999}}
 table.ex{width:100%;border-collapse:collapse;margin:8px 0}table.ex td,table.ex th{border-bottom:1px solid var(--b);padding:6px 4px;text-align:left}table.ex tr.on{background:var(--s2);font-weight:700}details.sub{background:var(--s2);margin:6px 0}details.sub summary{font-size:15px;padding:10px}
+.col{display:flex;flex-direction:column;gap:8px}.doc{font-family:Helvetica,Arial,sans-serif;font-size:13px;background:#fff;color:#000;overflow-x:auto}
+.tb{font-size:12px;font-weight:600;color:var(--m);border:1px solid var(--bb);border-radius:8px;padding:3px 8px}
