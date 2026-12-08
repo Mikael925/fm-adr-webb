@@ -23,7 +23,7 @@ const save = () => { store.set('items', S.items); store.set('mode', S.mode); sto
 
 // ---------- Data ----------
 const byId = id => DB.byId.get(id);
-const nameOf = e => DB.names[e.un] || e.fi;
+const nameOf = e => DB.names[e.un] || e.sv;
 const labelsOf = e => (e.lab || '').split(/[ +]+/).map(x => x.trim()).filter(Boolean);
 const variant = e => [`Klass ${e.c}`, e.cl && e.cl !== e.c ? e.cl : null, e.pg ? `FG ${e.pg}` : null].filter(Boolean).join(' · ');
 const catOf = e => (e.cat === undefined || e.cat === null || e.cat === '') ? -1 : Number(e.cat);
@@ -34,7 +34,7 @@ function searchAdr(q, limit = 30) {
   const d = q.replace(/^un\s*/, '');
   if (/^\d+$/.test(d)) return DB.rows.filter(e => e.un.startsWith(d) || e.un.includes(d)).slice(0, limit);
   const al = new Set(Object.entries(DB.aliases).filter(([k]) => k.includes(q) || q.includes(k)).flatMap(([, v]) => v));
-  const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.fi.toLowerCase().includes(q));
+  const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.sv.toLowerCase().includes(q));
   return hits.sort((a, b) => (al.has(a.un) || DB.names[a.un] ? 0 : 1) - (al.has(b.un) || DB.names[b.un] ? 0 : 1)).slice(0, limit);
 }
 function searchOwn(q, limit = 30) {
