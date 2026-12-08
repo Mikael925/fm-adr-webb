@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -17,7 +17,8 @@ const S = {
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
   tank: false, heavy: false, tpl: null,
 };
-const own = () => store.get('own', []);
+let AMKAT = [];
+const own = () => [...store.get('own', []), ...AMKAT];
 const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); };
 
 // ---------- Data ----------
@@ -182,9 +183,9 @@ function viewRakna() {
     <div class="muted" style="margin-top:4px">Poäng: ${fmt(i.qty)} × ${factor(catOf(e))} = <b>${fmt(i.qty * factor(catOf(e)))}</b></div></div>`;
   }).join('');
   h += `<h2>Lägg till artikel</h2><input type="search" id="addq" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
-  h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${own().length ? `<b>${own().length} artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
+  h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
   <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st). Filen stannar i telefonen. Den skickas inte till internet.</div>
-  <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${own().length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
+  <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
   if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
   return h;
 }
@@ -276,8 +277,7 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'addq') { S.addQ = ev.target.value; $('#addres').innerHTML = addResults(); }
 });
 
-async function importCsv(file) {
-  const text = await file.text();
+function parseCsv(text) {
   const out = [];
   for (const line of text.split(/\r?\n/)) {
     const c = line.split(/[;\t]/).map(x => x.trim().replace(/^"|"$/g, ''));
@@ -286,6 +286,10 @@ async function importCsv(file) {
     if (un.length !== 4) continue;
     out.push({ fbet: c[0], fben: c[1], un, cl: c[3], kg: num(c[4] || '') });
   }
+  return out;
+}
+async function importCsv(file) {
+  const out = parseCsv(await file.text());
   store.set('own', out);
   toast(`${out.length} artiklar importerade`);
   render();
@@ -299,6 +303,7 @@ function render() {
 (async function init() {
   if (store.get('light', false)) document.body.classList.add('light');
   const [a, i] = await Promise.all([fetch('data/adr.json').then(r => r.json()), fetch('data/info.json').then(r => r.json())]);
+  AMKAT = parseCsv(await fetch('data/amkat.csv').then(r => r.ok ? r.text() : '').catch(() => ''));
   DB = a; DB.byId = new Map(a.rows.map(r => [r.id, r])); INFO = i;
   S.items = S.items.filter(x => DB.byId.has(x.id));
   render();
