@@ -52,3 +52,7 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 .card.item .src b{font-size:12px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.chips button{min-height:34px;padding:0 12px;font-size:13px;border-radius:17px;background:var(--s);color:var(--m);border:1px solid var(--b)}.chips button.on{background:var(--btn);color:#fff;border-color:var(--btn)}
 .chips{flex-wrap:nowrap;gap:5px}.chips button{flex:0 1 auto;white-space:nowrap;padding:0 10px;font-size:12px;min-height:30px;height:30px}
+.ctl{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}.ctl .seg{margin:0}.ctl button{min-height:36px;height:36px;font-size:14px;padding:0 12px;border-radius:10px}
+.ctl .dd{display:flex;align-items:center;gap:6px;width:100%;background:var(--s2);color:var(--t);text-align:left}.ctl .dd .sp{flex:1}
+.ctl .row2{display:flex;gap:6px}.ctl .row2 button{flex:1;background:var(--s2);color:var(--m)}.ctl .row2 button.on{background:var(--btn);color:#fff;border-color:#fff}
+.menu-it.lv{display:flex;flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px}.menu-it.lv small{color:var(--m);font-size:12px;font-weight:400}
