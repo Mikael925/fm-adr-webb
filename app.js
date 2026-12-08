@@ -383,7 +383,7 @@ const T = {
 };
 const LVL_EN = { 'Speciell tillämpning': 'Special application (SäkI Tp FG 13)', 'Värdeberäknad mängd': 'Calculated quantity, max 1000 (SäkI Tp FG 13 / ADR 1.1.3.6)', 'Undantag 1.1.3.6': 'Exemption ADR 1.1.3.6', 'ADR fullt ut': 'Full ADR' };
 function dgLine(e, lang) {
-  const l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.un];
+  const l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.id];
   const nm = en || e.sv;
   let c;
   if (e.c === '1') { const sub = l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)); c = e.cl + (sub.length ? ' (' + sub.join(', ') + ')' : ''); }
@@ -411,7 +411,7 @@ function dgDoc(lang) {
     [1, 2, 3, 4].forEach(c => { const q = r.items.filter(i => catOf(i.e) === c).reduce((a, i) => a + i.qty, 0); if (q) L(`${t.cat} ${c}: ${fmt(q)} × ${factor(c)} = ${fmt(q * factor(c))}`); });
     L(`${t.val}: ${fmt(r.points)}`, { bold: true });
   }
-  if (lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.un]))) { L(''); L(t.nolang, { size: 9 }); }
+  if (lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.id]))) { L(''); L(t.nolang, { size: 9 }); }
   L(''); L(''); L(`${t.sign}: ______________________________`); L('');
   L(`${t.foot}${VERSION}. ${t.chk}`, { size: 8 });
   return out;
@@ -479,7 +479,7 @@ function dgForm(lang) {
   const cell = (x, yT, w, h, lab, val, o = {}) => { box(x, yT - h, w, h); let used = para(x + 3, yT - 7, w - 6, lab, 5.8, false, 3); if (val) para(x + 4, yT - 9 - used, w - 8, val, o.size || 8.5, o.bold !== false, Math.max(1, Math.floor((h - used - 6) / ((o.size || 8.5) * 1.2)))); };
   // Varulista
   const rows = r.items.map(i => {
-    const e = i.e, l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.un];
+    const e = i.e, l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.id];
     const lab = e.c === '1' ? e.cl + l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)).map(x => ` (${x})`).join('') : (l.length ? l[0] + (l.length > 1 ? ' (' + l.slice(1).join(', ') + ')' : '') : e.c);
     const pg = /^I{1,3}$/.test(e.pg) ? ', ' + (lang === 'en' ? 'PG ' : 'FG ') + e.pg : '';
     const desc = `${i.pk ? fmt(i.pk) + ' ' + (i.pkd || (lang === 'en' ? 'packages' : 'kollin')) + ', ' : ''}UN ${e.un} ${en || e.sv}, ${lab}${pg}, ${e.tun ? '(' + e.tun + ')' : '(-)'}`;
@@ -543,7 +543,7 @@ function dgForm(lang) {
       if (sig.s21) { drawSig(sig.s21, X + w3 + 50, yy - 86, w3 - 56, 14); }
       y -= h3 + 6;
     }
-    txt(X, BOT - 10, `FM-ADR webb v${VERSION} · ${lang === 'en' ? 'Layout: ADR 5.4.5 (UN/ECE). Check all data before carriage.' : 'Layout: ADR-S 5.4.5 (UN/ECE). Kontrollera alla uppgifter före transport.'}${lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.un])) ? ' Proper shipping names shown in Swedish.' : ''}`, 6);
+    txt(X, BOT - 10, `FM-ADR webb v${VERSION} · ${lang === 'en' ? 'Layout: ADR 5.4.5 (UN/ECE). Check all data before carriage.' : 'Layout: ADR-S 5.4.5 (UN/ECE). Kontrollera alla uppgifter före transport.'}${lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.id])) ? ' Proper shipping names shown in Swedish.' : ''}`, 6);
   });
   return pages;
 }
