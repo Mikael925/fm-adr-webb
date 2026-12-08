@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.5.1';
+const VERSION = '0.5.2';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -92,8 +92,10 @@ function calc() {
     R('Skriftliga instruktioner i hytten.', 'ADR-S 5.4.3');
     R('Föraren: ADR-intyg' + (mil ? ' + militär utbildning.' : '.'), mil ? 'SäkI 13 mom 22' : 'ADR-S 8.2');
   }
-  const placards = level === 'FULL' ? [...new Set(items.flatMap(i => labelsOf(i.e)).filter(l => l[0] === '1' || l[0] === '7'))] : [];
+  const c1 = class1Div(items);
+  const placards = level === 'FULL' ? [...(c1 ? [c1.div + c1.grp] : []), ...new Set(items.flatMap(i => labelsOf(i.e)).filter(l => l[0] === '7'))] : [];
   if (placards.length) R(`Storetiketter (${placards.join(', ')}) på båda sidor och bak.`, 'ADR-S 5.3.1.4');
+  if (c1 && c1.mixed) W(`Klass 1 med olika underklasser (${c1.divs.join(', ')}). Hela lasten räknas och märks som ${c1.div}${c1.grp}.${c1.rule15 ? ' Regel: 1.5D tillsammans med 1.2 räknas som 1.1.' : ' Farligaste underklassen gäller (1.1, 1.5, 1.2, 1.3, 1.6, 1.4).'}`, 'ADR-S 5.3.1.1.2, 7.5.5.2.1');
   const expl = items.filter(i => i.e.c === '1');
   if (expl.some(i => !(i.e.cl || '').endsWith('S')) && items.some(i => i.e.c !== '1')) W('Klass 1 tillsammans med andra klasser. Kontrollera samlastning.', 'ADR-S 7.5.2.1');
   const groups = [...new Set(expl.map(i => (i.e.cl || '').slice(-1)).filter(g => g && g !== 'S'))];
@@ -105,6 +107,17 @@ function calc() {
   const tun = level === 'FULL' ? [...new Set(items.map(i => i.e.tun).filter(Boolean))] : [];
   if (tun.length) W(`Tunnelkoder i lasten: ${tun.join(', ')}. Kontrollera tunnlar på vägen.`, 'ADR-S 8.6');
   return { items, points, level, name, src, reason, req, warn, placards, over, labels: [...new Set(items.flatMap(i => labelsOf(i.e)))] };
+}
+
+// Klass 1, flera underklasser: farligaste gäller. 1.5D + 1.2 = 1.1 (ADR-S 5.3.1.1.2, 7.5.5.2.1).
+const DIVORD = ['1.1', '1.5', '1.2', '1.3', '1.6', '1.4'];
+function class1Div(items) {
+  const ex = items.filter(i => i.e.c === '1' && /^1\.[1-6]/.test(i.e.cl || ''));
+  if (!ex.length) return null;
+  const divs = DIVORD.filter(d => ex.some(i => i.e.cl.startsWith(d)));
+  const rule15 = divs.includes('1.2') && ex.some(i => i.e.cl === '1.5D');
+  const grps = [...new Set(ex.map(i => i.e.cl.slice(3)))];
+  return { div: rule15 ? '1.1' : divs[0], grp: grps.length === 1 ? grps[0] : '', divs, rule15, mixed: divs.length > 1 };
 }
 
 // ---------- Etiketter ----------
