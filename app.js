@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -323,7 +323,9 @@ function viewRakna() {
   const pct = Math.min(100, r.points / 10);
   let h = `<h1>Räkna<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
   const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
-  h += `<div class="chips"><button data-act="mode" data-v="${S.mode === 'MIL' ? 'CIV' : 'MIL'}" class="on">${S.mode === 'MIL' ? 'Militär' : 'Civil'} ⇄</button><button data-act="lvlnext" class="on">${LV[r.level]} ⇄</button><button data-act="tgltank" class="${S.tank ? 'on' : ''}">${S.tank ? '✓ ' : ''}Tank/IBC</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '✓ ' : ''}&gt;7,5 t</button></div>`;
+  h += `<div class="ctl"><div class="seg sm"><button data-act="mode" data-v="MIL" class="${S.mode === 'MIL' ? 'on' : ''}">Militär</button><button data-act="mode" data-v="CIV" class="${S.mode === 'CIV' ? 'on' : ''}">Civil</button></div>
+  <button class="dd" data-act="lvlsheet"><span class="muted">Nivå:</span> <b>${LV[r.level]}</b><span class="sp"></span>▾</button>
+  <div class="row2"><button data-act="tgltank" class="${S.tank ? 'on' : ''}">${S.tank ? '☑' : '☐'} Tank/IBC</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '☑' : '☐'} Fordon &gt;7,5 t</button></div></div>`;
   h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
@@ -647,7 +649,7 @@ document.addEventListener('click', ev => {
     case 'mode': S.mode = b.dataset.v; if (S.mode === 'CIV' && S.level === 'SPECIAL') S.level = 'VALUE'; save(); render(); break;
     case 'level': S.level = b.dataset.v; closeSheet(); save(); render(); break;
     case 'lvlnext': { const L = S.mode === 'MIL' ? ['SPECIAL', 'VALUE', 'FULL'] : ['VALUE', 'FULL']; S.level = L[(L.indexOf(calc().level) + 1) % L.length]; save(); render(); break; }
-    case 'lvlsheet': sheet(`<h2>Nivå</h2><div class="muted">Välj nivå. Appen byter aldrig nivå själv.</div>` + (S.mode === 'MIL' ? [['SPECIAL', 'Speciell tillämpning'], ['VALUE', 'Värdeberäknad mängd'], ['FULL', 'ADR fullt ut']] : [['VALUE', '1.1.3.6 (undantag)'], ['FULL', 'ADR fullt ut']]).map(([v, t]) => `<button class="big menu-it ${v === S.level ? 'on' : ''}" data-act="level" data-v="${v}">${t}</button>`).join('')); break;
+    case 'lvlsheet': sheet(`<h2>Välj nivå</h2><div class="muted">Appen byter aldrig nivå själv.</div>` + (S.mode === 'MIL' ? [['SPECIAL', 'Speciell tillämpning', 'Särskilda regler A/B/C. SäkI 13.'], ['VALUE', 'Värdeberäknad mängd', 'Högst 1000 poäng. Lättnader. SäkI 13 mom 44.'], ['FULL', 'ADR fullt ut', 'Alla ADR-krav. Ingen poänggräns.']] : [['VALUE', '1.1.3.6 (undantag)', 'Högst 1000 poäng. Lättnader. ADR-S 1.1.3.6.'], ['FULL', 'ADR fullt ut', 'Alla ADR-krav. Ingen poänggräns.']]).map(([v, t, x]) => `<button class="big menu-it lv ${v === S.level ? 'on' : ''}" data-act="level" data-v="${v}"><b>${v === S.level ? '● ' : '○ '}${t}</b><small>${x}</small></button>`).join('')); break;
     case 'tgltank': S.tank = !S.tank; render(); break;
     case 'tglheavy': S.heavy = !S.heavy; render(); break;
     case 'veh': S.veh = b.dataset.v; save(); render(); break;
