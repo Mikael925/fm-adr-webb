@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.6.4';
+const VERSION = '0.6.5';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -288,7 +288,7 @@ function ownHit(a, i) {
 
 function viewSearch() {
   const q = S.q;
-  let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
+  let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
   <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Snabbval</b><div class="row" style="flex-wrap:wrap;margin-top:8px">${['diesel', 'skarp', 'handgranat', 'brandsläckare', 'orange skylt', 'olycka'].map(x => `<button class="small" data-act="q" data-q="${x}">${x}</button>`).join('')}</div></div>
@@ -312,7 +312,7 @@ function viewSearch() {
 function viewInfo() {
   return `<h1>ADR-info</h1>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('')
     + `<h2>Böcker</h2><p class="muted">Officiella källor. Öppnas på internet.</p>` + BOOKS.map(b => `<a class="hit btn" href="${b[2]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(b[0])}</b><br><span class="muted">${esc(b[1])}</span></a>`).join('')
-    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button></div>`;
+    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div>`;
 }
 
 function seg(name, opts, cur) { return `<div class="seg">${opts.map(([v, t]) => `<button data-act="${name}" data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
@@ -577,6 +577,13 @@ function dgSheet(lang = S.dgLang || 'sv') {
   <button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 1.1.3.6')}`);
 }
 
+async function updateApp() {
+  if (!navigator.onLine) { toast('Ingen internet. Försök igen senare.'); return; }
+  toast('Uppdaterar…');
+  try { const rs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
+  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
+  location.replace(location.pathname + '?v=' + Date.now());
+}
 // ---------- Popup ----------
 function sheet(html) { $('#sheet-body').innerHTML = html + `<button class="big" data-act="close">Stäng</button>`; $('#sheet').hidden = false; }
 function closeSheet() { $('#sheet').hidden = true; }
@@ -625,6 +632,7 @@ document.addEventListener('click', ev => {
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
     case 'close': closeSheet(); break;
+    case 'upd': if (confirm('Uppdatera till senaste versionen?\n\nKräver internet.\n\nVARNING: Sparade data kan försvinna (mallar, last, egen lista). Spara viktiga mallar på annat sätt först.')) updateApp(); break;
     case 'dg': dgSheet(); break;
     case 'dglang': dgSheet(b.dataset.v); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
