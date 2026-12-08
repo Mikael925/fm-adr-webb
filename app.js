@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -312,7 +312,7 @@ function viewSearch() {
 function infoBody() {
   return `<details class="grp"><summary>📘 ADR-info</summary><div>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('') + `</div></details>`
     + `<details class="grp"><summary>📚 Böcker</summary><div><p class="muted">Officiella källor. Öppnas på internet.</p>` + BOOKS.map(b => `<a class="hit btn" href="${b[2]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(b[0])}</b><br><span class="muted">${esc(b[1])}</span></a>`).join('') + `</div></details>`
-    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div>`;
+    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
 }
 
 function seg(name, opts, cur) { return `<div class="seg">${opts.map(([v, t]) => `<button data-act="${name}" data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
@@ -322,10 +322,8 @@ function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
   let h = `<h1>Räkna<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
-  h += seg('mode', [['MIL', 'Militär (SäkI 13)'], ['CIV', 'Civil (ADR-S)']], S.mode);
-  h += seg('level', (S.mode === 'MIL' ? [['SPECIAL', 'Speciell']] : []).concat([['VALUE', S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6'], ['FULL', 'ADR fullt']]), r.level);
-  h += `<label class="chk"><input type="checkbox" data-act="tank" ${S.tank ? 'checked' : ''}> Tank eller IBC</label>
-  <label class="chk"><input type="checkbox" data-act="heavy" ${S.heavy ? 'checked' : ''}> Fordon över 7,5 ton</label>`;
+  const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
+  h += `<div class="chips"><button data-act="mode" data-v="${S.mode === 'MIL' ? 'CIV' : 'MIL'}" class="on">${S.mode === 'MIL' ? 'Militär' : 'Civil'} ⇄</button><button data-act="lvlnext" class="on">${LV[r.level]} ⇄</button><button data-act="tgltank" class="${S.tank ? 'on' : ''}">${S.tank ? '✓ ' : ''}Tank/IBC</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '✓ ' : ''}&gt;7,5 t</button></div>`;
   h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
@@ -608,6 +606,9 @@ async function updateApp() {
   toast('Uppdaterar…');
   try { const rs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
   try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
+  // Hämta alla filer från nätet (förbi webbläsarens cache), sedan ladda om.
+  const F = ['./', 'index.html', 'style.css', 'app.js', 'sw.js', 'manifest.json', 'data/adr.json', 'data/info.json', 'data/amkat.csv', 'data/en_names.json'];
+  try { await Promise.all(F.map(f => fetch(f, { cache: 'reload' }))); } catch (e) {}
   location.replace(location.pathname + '?v=' + Date.now());
 }
 // ---------- Popup ----------
@@ -644,7 +645,11 @@ document.addEventListener('click', ev => {
     case 'add': addItem(b.dataset.id); break;
     case 'addown': { const o = own()[i]; const e = adrFor(o); if (!e) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } addItem(e.id, `${o.fben}${o.fbet ? ' (' + o.fbet + ')' : ''}`, o.kg || 0); break; }
     case 'mode': S.mode = b.dataset.v; if (S.mode === 'CIV' && S.level === 'SPECIAL') S.level = 'VALUE'; save(); render(); break;
-    case 'level': S.level = b.dataset.v; save(); render(); break;
+    case 'level': S.level = b.dataset.v; closeSheet(); save(); render(); break;
+    case 'lvlnext': { const L = S.mode === 'MIL' ? ['SPECIAL', 'VALUE', 'FULL'] : ['VALUE', 'FULL']; S.level = L[(L.indexOf(calc().level) + 1) % L.length]; save(); render(); break; }
+    case 'lvlsheet': sheet(`<h2>Nivå</h2><div class="muted">Välj nivå. Appen byter aldrig nivå själv.</div>` + (S.mode === 'MIL' ? [['SPECIAL', 'Speciell tillämpning'], ['VALUE', 'Värdeberäknad mängd'], ['FULL', 'ADR fullt ut']] : [['VALUE', '1.1.3.6 (undantag)'], ['FULL', 'ADR fullt ut']]).map(([v, t]) => `<button class="big menu-it ${v === S.level ? 'on' : ''}" data-act="level" data-v="${v}">${t}</button>`).join('')); break;
+    case 'tgltank': S.tank = !S.tank; render(); break;
+    case 'tglheavy': S.heavy = !S.heavy; render(); break;
     case 'veh': S.veh = b.dataset.v; save(); render(); break;
     case 'del': S.items.splice(i, 1); save(); render(); break;
     case 'qty': it.qty = Math.max(0, it.qty + +b.dataset.d); if (it.kgpc) it.pcs = it.qty / it.kgpc; save(); render(); break;

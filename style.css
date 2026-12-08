@@ -50,3 +50,5 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 .card.item .qty{margin-top:6px}.card.item .qty button{min-width:44px;min-height:40px;height:40px;padding:0}.card.item .qty input{height:40px;min-height:40px;padding:0 6px;font-size:16px;max-width:90px}
 .card.item .qty input::-webkit-inner-spin-button,.card.item .qty input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.card.item .qty input{-moz-appearance:textfield}
 .card.item .src b{font-size:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.chips button{min-height:34px;padding:0 12px;font-size:13px;border-radius:17px;background:var(--s);color:var(--m);border:1px solid var(--b)}.chips button.on{background:var(--btn);color:#fff;border-color:var(--btn)}
+.chips{flex-wrap:nowrap;gap:5px}.chips button{flex:0 1 auto;white-space:nowrap;padding:0 10px;font-size:12px;min-height:30px;height:30px}
