@@ -141,7 +141,13 @@ function viewSearch() {
   <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Snabbval</b><div class="row" style="flex-wrap:wrap;margin-top:8px">${['diesel', 'skarp', 'handgranat', 'brandsläckare', 'orange skylt', 'olycka'].map(x => `<button class="small" data-act="q" data-q="${x}">${x}</button>`).join('')}</div></div>
-    <div class="card muted">Appen fungerar utan internet efter första besöket. iPhone: Safari → Dela → Lägg till på hemskärmen. Android: Chrome → meny → Installera app.</div>`;
+    <details open><summary>💡 Du vet väl om att…</summary><div>
+    <div class="para"><b>Du kan använda FM-ADR utan internet.</b>Gör så här en gång, med internet:</div>
+    <div class="para"><b>iPhone (Safari)</b>1. Öppna sidan i Safari.<br>2. Tryck på Dela (fyrkant med pil upp).<br>3. Tryck på "Lägg till på hemskärmen".<br>4. Tryck på "Lägg till".</div>
+    <div class="para"><b>Android (Chrome)</b>1. Öppna sidan i Chrome.<br>2. Tryck på menyn (tre punkter).<br>3. Tryck på "Installera app" eller "Lägg till på startskärmen".</div>
+    <div class="para"><b>Starta sedan från ikonen</b>Appen fungerar nu utan internet. Data finns i telefonen.</div>
+    <div class="para"><b>OBS</b>• Öppna appen en gång med internet först. Annars finns inga data i telefonen.<br>• Nya versioner kommer bara när du har internet. Öppna appen med internet ibland.<br>• Om du tömmer webbläsarens data, tas appens data bort. Din last och egna lista tas också bort.<br>• Länkar till böcker under ADR-info kräver internet.</div>
+    </div></details>`;
   } else {
     const info = searchInfo(q), ow = searchOwn(q, 10), adr = searchAdr(q, 15);
     if (info.length) h += `<h2>Svar från inbyggd text</h2>` + info.map(({ s, p }) => `<div class="card"><b>${esc(p.t)}</b><div>${esc(p.x)}</div>${src(p.s)}<div class="src">${esc(s.title)}</div></div>`).join('');
