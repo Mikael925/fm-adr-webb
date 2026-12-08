@@ -13,6 +13,7 @@ button,.btn{background:var(--btn);color:#fff;border:1px solid var(--bb);border-r
 input[type=text],input[type=search],input[type=number]{width:100%;background:var(--s2);color:var(--t);border:1px solid var(--bb);border-radius:12px;min-height:52px;padding:0 14px;font-size:17px}
 .row{display:flex;gap:8px;align-items:center}.row>.grow{flex:1;min-width:0}
 .seg{display:flex;gap:6px;margin:6px 0}.seg button{flex:1;min-height:46px;font-size:15px;background:var(--s2);color:var(--t)}.seg button.on{background:var(--btn);color:#fff;border-color:#fff}
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 30%;min-height:52px}.veh{margin:6px 0}.veh svg{display:block;border-radius:10px}
 .chk{display:flex;align-items:center;gap:10px;min-height:46px}.chk input{width:26px;height:26px}
 .hit{display:block;width:100%;text-align:left;background:var(--s);color:var(--t);font-weight:400;font-size:15px;min-height:56px;padding:8px 12px;margin:6px 0}
 .hit b{font-size:16px}

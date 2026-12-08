@@ -15,11 +15,11 @@ const S = {
   tab: store.get('tab', 0), q: '', addQ: '',
   items: store.get('items', []), // {id, qty, name, pcs, kgpc}
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
-  tank: false, heavy: false, tpl: null,
+  tank: false, heavy: false, tpl: null, veh: store.get('veh', 'truck'),
 };
 let AMKAT = [];
 const own = () => [...store.get('own', []), ...AMKAT];
-const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); };
+const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); store.set('veh', S.veh); };
 
 // ---------- Data ----------
 const byId = id => DB.byId.get(id);
@@ -69,12 +69,13 @@ function calc() {
   const points = items.reduce((a, i) => a + i.qty * factor(catOf(i.e)), 0);
   const hasCat0 = items.some(i => catOf(i.e) <= 0);
   const level = S.level === 'FULL' ? 'FULL' : (mil && S.level === 'SPECIAL' ? 'SPECIAL' : 'VALUE');
-  const over = level !== 'FULL' && (hasCat0 || S.tank || points > 1000);
+  const tank = S.tank || ['tank', 'tankc'].includes(S.veh);
+  const over = level !== 'FULL' && (hasCat0 || tank || points > 1000);
   const name = level === 'SPECIAL' ? 'Speciell tillämpning' : level === 'VALUE' ? (mil ? 'Värdeberäknad mängd' : 'Undantag 1.1.3.6') : 'ADR fullt ut';
   const src = level === 'SPECIAL' ? 'SäkI 13 mom 41–43' : level === 'VALUE' ? (mil ? 'SäkI 13 mom 44' : 'ADR-S 1.1.3.6') : (mil ? 'SäkI 13 mom 44–45' : 'ADR-S 1.1.3.6');
   const reason = level === 'FULL' ? 'Du valde ADR fullt ut. Ingen gräns för mängden. Alla krav i ADR gäller.'
     : hasCat0 ? `Lasten har ett ämne i transportkategori 0. Det får inte köras som ${name}. Ta bort det eller välj ADR fullt.`
-    : S.tank ? `Tank eller IBC: ${name} gäller inte. Välj ADR fullt.`
+    : tank ? `Tank eller IBC: ${name} gäller inte. Välj ADR fullt.`
     : points > 1000 ? `Värdet ${fmt(points)} är över 1000. Du får inte lasta mer än 1000 med ${name}. Minska lasten eller välj ADR fullt.`
     : level === 'SPECIAL' ? `Speciell tillämpning (A, B eller C). Värdet ${fmt(points)} är högst 1000.`
     : `Värdet ${fmt(points)} är högst 1000. ${name} gäller.`;
@@ -101,10 +102,10 @@ function calc() {
   if (expl.length) W('Klass 1: kontrollera transportskydd för ammunition.', 'H SÄK VapAm kap 5');
   if (items.some(i => catOf(i.e) < 0)) W('En artikel saknar transportkategori. Kontrollera i ADR-S tabell A.', 'ADR-S 3.2');
   if (over) warn.unshift({ t: `Lasten får inte köras som ${name}. Minska lasten eller välj ADR fullt.`, s: src });
-  if (S.tank) W('Tank / IBC: värdeberäknad mängd gäller inte.', 'SäkI 13 mom 44');
+  if (tank) W('Tank / IBC: värdeberäknad mängd gäller inte.', 'SäkI 13 mom 44');
   const tun = level === 'FULL' ? [...new Set(items.map(i => i.e.tun).filter(Boolean))] : [];
   if (tun.length) W(`Tunnelkoder i lasten: ${tun.join(', ')}. Kontrollera tunnlar på vägen.`, 'ADR-S 8.6');
-  return { items, points, level, name, src, reason, req, warn, placards, over, labels: [...new Set(items.flatMap(i => labelsOf(i.e)))] };
+  return { items, points, level, name, src, reason, req, warn, placards, over, c1, labels: [...new Set(items.flatMap(i => labelsOf(i.e)))] };
 }
 
 // Klass 1, flera underklasser: farligaste gäller. 1.5D + 1.2 = 1.1 (ADR-S 5.3.1.1.2, 7.5.5.2.2).
@@ -161,6 +162,68 @@ function mixCheck(items) {
   }
   if (u.some(i => mixKind(i.e).x && mixKind(i.e).div !== '1.4' && !['0161', '0499'].includes(i.e.un))) add(false, 'Gods i begränsad mängd (LQ) får inte lastas med denna klass 1-last.', 'ADR-S 7.5.2.4');
   return out;
+}
+
+
+// ---------- Fordon och märkning (ADR-S 5.3.1, 5.3.2) ----------
+const VEH = [['van', 'Skåpbil'], ['truck', 'Lastbil'], ['trailer', 'Lastbil + släp'], ['hook', 'Lastväxlare + container'], ['tankc', 'Tankcontainer (t.ex. FoBu)'], ['tank', 'Tankbil']];
+function marking(r) {
+  const v = S.veh, full = r.level === 'FULL', tankV = v === 'tank' || v === 'tankc', cont = v === 'hook' || v === 'tankc';
+  const m = { v, full, txt: [], front: null, rear: null, side: [], plc: [], plcOn: [] };
+  if (!r.items.length) return m;
+  if (!full) { m.txt.push(['Inga orange skyltar och inga storetiketter. Bara etiketter på kolli.', 'ADR-S 1.1.3.6.2 (kap 5.3 gäller inte), SäkI 13 mom 44']); return m; }
+  // Storetiketter
+  const c1 = r.c1 && !(r.c1.div === '1.4' && r.c1.grp === 'S') ? [r.c1.div + r.c1.grp] : [];
+  const other = [...new Set(r.items.filter(i => i.e.c !== '1').flatMap(i => labelsOf(i.e)))].filter(l => l !== '9A');
+  m.plc = cont || tankV ? [...c1, ...other] : [...c1, ...other.filter(l => l[0] === '7')];
+  // Orange skyltar
+  const subst = [...new Map(r.items.map(i => [i.e.un, i.e])).values()];
+  const one = subst.length === 1 && subst[0].hn;
+  if (tankV) {
+    if (one) { m.front = m.rear = [subst[0].hn, subst[0].un]; m.txt.push([`Ett ämne: orange skylt fram och bak med ${subst[0].hn} / ${subst[0].un}. Då behövs inga skyltar på tankens sidor.`, 'ADR-S 5.3.2.1.6']); }
+    else { m.front = m.rear = []; m.side = subst.map(e => [e.hn || '?', e.un]); m.txt.push(['Orange skylt utan siffror fram och bak. Skylt med farlighetsnummer och UN-nummer på båda sidor av varje tank eller tankfack.', 'ADR-S 5.3.2.1.1, 5.3.2.1.2']); }
+    if (subst.some(e => !e.hn)) m.txt.push(['Farlighetsnummer saknas för något ämne i appen. Kontrollera ADR-S tabell A kolumn 20.', 'ADR-S 3.2']);
+  } else { m.front = m.rear = []; m.txt.push(['Orange skylt utan siffror fram och bak på ekipaget. Släpet bak, bilen fram.', 'ADR-S 5.3.2.1.1']); }
+  if (v === 'trailer') m.txt.push(['Om släpet kopplas loss under transport: släpet ska ha orange skylt bak.', 'ADR-S 5.3.2.1.1']);
+  if (m.plc.length) {
+    if (cont) { m.plcOn = ['cont']; m.txt.push([`Storetiketter (${m.plc.join(', ')}) på ${v === 'tankc' ? 'tankcontainerns' : 'containerns'} båda långsidor och båda gavlar. Syns de inte utanför fordonet: samma storetiketter på fordonets långsidor och bak.`, 'ADR-S 5.3.1.2, 5.3.1.3']); }
+    else if (v === 'tank') { m.plcOn = ['veh']; m.txt.push([`Storetiketter (${m.plc.join(', ')}) på båda långsidor och bak på tankfordonet.`, 'ADR-S 5.3.1.4']); }
+    else { m.plcOn = ['veh']; m.txt.push([`Storetiketter (${m.plc.join(', ')}) på båda långsidor och bak på ${v === 'trailer' ? 'varje fordon som har sådan last (bil och/eller släp)' : 'fordonet'}.`, 'ADR-S 5.3.1.5']); }
+    if (r.c1 && r.c1.mixed) m.txt.push([`Klass 1 med flera underklasser: bara storetikett ${c1[0] || ''}.`, 'ADR-S 5.3.1.1.2']);
+  } else if (!cont && !tankV) m.txt.push(['Inga storetiketter krävs på fordon med bara kollin, utom klass 1 (inte 1.4S) och klass 7.', 'ADR-S 5.3.1.5']);
+  if (v === 'tankc' && !one && m.side.length) m.txt.push(['Syns tankcontainerns sidoskyltar inte utanför fordonet: samma skyltar på fordonets långsidor (behövs inte om tanken är högst 3000 liter).', 'ADR-S 5.3.2.1.5']);
+  if (v === 'hook') m.txt.push(['Är flaket ett växelflak (inte container)? Märk då som fordon med kollin.', 'ADR-S 5.3.1.2 Anm, 5.3.1.5']);
+  m.txt.push(['Orange skylt: 40 × 30 cm, reflekterande, svart kant 15 mm. Storetikett: minst 25 × 25 cm.', 'ADR-S 5.3.2.2.1, 5.3.1.7']);
+  return m;
+}
+const hexOf = l => (labColor(l)[0].match(/#[0-9a-f]{3,6}/i) || ['#fff'])[0];
+function svgPlate(x, y, t) { const n = t && t.length; return `<g><rect x="${x}" y="${y}" width="34" height="${n ? 26 : 20}" fill="#f97316" stroke="#000" stroke-width="2"/>${n ? `<line x1="${x}" y1="${y + 13}" x2="${x + 34}" y2="${y + 13}" stroke="#000" stroke-width="1.5"/><text x="${x + 17}" y="${y + 10}" font-size="9" font-weight="700" text-anchor="middle">${esc(t[0])}</text><text x="${x + 17}" y="${y + 23}" font-size="9" font-weight="700" text-anchor="middle">${esc(t[1])}</text>` : ''}</g>`; }
+function svgPlc(x, y, l, s = 13) { return `<g><rect x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" transform="rotate(45 ${x} ${y})" fill="${hexOf(l)}" stroke="#000" stroke-width="1.5"/><text x="${x}" y="${y + 3}" font-size="8" font-weight="800" text-anchor="middle" fill="${hexOf(l) === '#2563eb' ? '#fff' : '#000'}">${esc(l)}</text></g>`; }
+function vehSvg(m) {
+  const v = m.v, W = v === 'trailer' ? 420 : 360, G = 128;
+  const wheel = x => `<circle cx="${x}" cy="${G}" r="11" fill="#222" stroke="#888" stroke-width="2"/>`;
+  const cab = (x, w = 60) => `<path d="M${x} ${G - 6}V${G - 70}h${w - 20}l20 28V${G - 6}z" fill="#556" stroke="#aaa"/><rect x="${x + w - 26}" y="${G - 64}" width="14" height="18" fill="#9ab"/>`;
+  const box = (x, w, h, f = '#445') => `<rect x="${x}" y="${G - 8 - h}" width="${w}" height="${h}" fill="${f}" stroke="#aaa"/>`;
+  let g = '', plcPos = [], sidePos = [], front = W - 4, rear = 6;
+  if (v === 'van') { g += `<path d="M10 ${G - 6}V${G - 78}h250l40 40h36V${G - 6}z" fill="#556" stroke="#aaa"/>` + wheel(60) + wheel(270); plcPos = [[140, G - 45]]; front = 336; }
+  else if (v === 'truck' || v === 'hook') { g += box(10, 250, v === 'hook' ? 78 : 70, v === 'hook' ? '#5a4a3a' : '#445') + `<rect x="8" y="${G - 10}" width="262" height="6" fill="#333"/>` + cab(270) + wheel(50) + wheel(90) + wheel(300); plcPos = [[135, G - 48]]; front = 330; }
+  else if (v === 'trailer') { g += box(170, 170, 70) + cab(340) + wheel(200) + wheel(370) + box(6, 140, 70) + `<line x1="146" y1="${G - 14}" x2="170" y2="${G - 14}" stroke="#aaa" stroke-width="3"/>` + wheel(40) + wheel(115); plcPos = [[255, G - 48], [76, G - 48]]; front = 400; }
+  else if (v === 'tankc') { g += `<rect x="8" y="${G - 10}" width="262" height="6" fill="#333"/><rect x="12" y="${G - 84}" width="244" height="74" fill="none" stroke="#aaa" stroke-width="3"/><rect x="18" y="${G - 78}" width="232" height="62" rx="30" fill="#ccc" stroke="#888"/>` + cab(270) + wheel(50) + wheel(90) + wheel(300); plcPos = [[95, G - 47]]; sidePos = [[170, G - 60]]; front = 330; }
+  else if (v === 'tank') { g += `<rect x="10" y="${G - 80}" width="252" height="70" rx="34" fill="#ccc" stroke="#888"/><rect x="8" y="${G - 10}" width="262" height="6" fill="#333"/>` + cab(270) + wheel(50) + wheel(90) + wheel(300); plcPos = [[95, G - 45]]; sidePos = [[170, G - 58]]; front = 330; }
+  let mk = '';
+  if (m.full && m.front) mk += svgPlate(front - 30, G - 30, m.front.length ? m.front : null) + svgPlate(rear, G - 32, m.rear.length ? m.rear : null);
+  if (m.plc.length) plcPos.forEach(([x, y]) => m.plc.slice(0, 3).forEach((l, k) => { mk += svgPlc(x + k * 34 - (m.plc.length > 1 ? 17 : 0), y, l); }));
+  if (m.side.length) sidePos.forEach(([x, y]) => m.side.slice(0, 2).forEach((t, k) => { mk += svgPlate(x + k * 40, y, t); }));
+  const view = `<svg viewBox="0 0 ${W} 150" width="100%" style="max-width:${W * 1.6}px" xmlns="http://www.w3.org/2000/svg"><rect width="${W}" height="150" fill="#1a1a1a"/><line x1="0" y1="${G + 11}" x2="${W}" y2="${G + 11}" stroke="#555"/>${g}${mk}<text x="${W - 6}" y="14" fill="#aaa" font-size="10" text-anchor="end">Fram →</text></svg>`;
+  // Bakifrån
+  const bw = 160, bx = 30;
+  let back = `<svg viewBox="0 0 220 150" width="100%" style="max-width:300px" xmlns="http://www.w3.org/2000/svg"><rect width="220" height="150" fill="#1a1a1a"/><text x="6" y="14" fill="#aaa" font-size="10">Bakifrån</text>`;
+  back += (v === 'tank' || v === 'tankc') ? `<ellipse cx="110" cy="70" rx="70" ry="44" fill="#ccc" stroke="#888"/>` : `<rect x="${bx}" y="24" width="${bw}" height="100" fill="${v === 'hook' ? '#5a4a3a' : '#445'}" stroke="#aaa"/>`;
+  back += `<circle cx="50" cy="${G + 2}" r="10" fill="#222"/><circle cx="170" cy="${G + 2}" r="10" fill="#222"/>`;
+  if (m.full && m.rear) back += svgPlate(93, 108, m.rear.length ? m.rear : null);
+  if (m.plc.length) m.plc.slice(0, 3).forEach((l, k) => { back += svgPlc(110 + (k - (Math.min(3, m.plc.length) - 1) / 2) * 36, 62, l, 14); });
+  back += '</svg>';
+  return `<div class="veh">${view}</div><div class="veh">${back}</div>`;
 }
 
 // ---------- Etiketter ----------
@@ -263,10 +326,10 @@ function viewSummary() {
   let h = `<h1>Sammanfattning<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
   h += `<div class="card"><div class="row"><div class="grow">${r.items.length} artiklar · ${esc(r.name)}<br><span class="muted">Regler: ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'}</span></div><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b><button class="info-btn" data-act="explain">i</button></div></div>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last än. Gå till Räkna och lägg till artiklar, eller ladda en mall.</div>`;
-  h += `<h2>Fordonet</h2><div class="card">
-  <div>1–2: Orange skylt fram och bak: <b>${r.level === 'FULL' ? 'KRÄVS' : 'krävs inte'}</b></div>
-  ${r.placards.length ? `<div>Storetiketter på sidor och bak: <b>${esc(r.placards.join(', '))}</b></div>` : ''}
-  <div style="margin-top:6px">3: Etiketter på kolli:</div>${r.labels.map(l => `<div class="row">${labHtml(l)}<span>${esc(l)} – ${esc(labelMeaning(l))}</span></div>`).join('') || '<div class="muted">–</div>'}</div>`;
+  const mk = marking(r);
+  h += `<h2>Fordonet och märkning</h2><div class="seg wrap">${VEH.map(([v, t]) => `<button data-act="veh" data-v="${v}" class="${v === S.veh ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  if (r.items.length) h += `<div class="card">${vehSvg(mk)}${mk.txt.map(([t, s]) => `<div class="para">${esc(t)}${src(s)}</div>`).join('')}
+  <div style="margin-top:6px">Etiketter på kolli:</div>${r.labels.map(l => `<div class="row">${labHtml(l)}<span>${esc(l)} – ${esc(labelMeaning(l))}</span></div>`).join('') || '<div class="muted">–</div>'}${src('ADR-S 5.2.2')}</div>`;
   if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(i.qty * factor(catOf(i.e)))} p</span></div>`).join('') || '<span class="muted">–</span>'}
@@ -311,6 +374,7 @@ document.addEventListener('click', ev => {
     case 'addown': { const o = own()[i]; const e = adrFor(o); if (!e) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } addItem(e.id, `${o.fben}${o.fbet ? ' (' + o.fbet + ')' : ''}`, o.kg || 0); break; }
     case 'mode': S.mode = b.dataset.v; if (S.mode === 'CIV' && S.level === 'SPECIAL') S.level = 'VALUE'; save(); render(); break;
     case 'level': S.level = b.dataset.v; save(); render(); break;
+    case 'veh': S.veh = b.dataset.v; save(); render(); break;
     case 'del': S.items.splice(i, 1); save(); render(); break;
     case 'qty': it.qty = Math.max(0, it.qty + +b.dataset.d); if (it.kgpc) it.pcs = it.qty / it.kgpc; save(); render(); break;
     case 'pcs': it.pcs = Math.max(0, (it.pcs || 0) + +b.dataset.d); it.qty = Math.round(it.pcs * it.kgpc * 1000) / 1000; save(); render(); break;
