@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.6.2';
+const VERSION = '0.6.3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -583,7 +583,7 @@ function closeSheet() { $('#sheet').hidden = true; }
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   sheet(`<h2>Mallar</h2><div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
-  <h2>Sparade (A–Ö)</h2>${list.map(t => `<div class="row"><button class="hit grow" data-act="tplload" data-n="${esc(t.name)}"><b>${esc(t.name)}</b><br><span class="muted">${t.items.length} artiklar</span></button><button class="small" data-act="tpldel" data-n="${esc(t.name)}">✕</button></div>`).join('') || '<div class="muted">Inga mallar.</div>'}`);
+  <h2>Sparade (A–Ö)</h2><div class="muted">Tryck på namnet: byt last. Tryck +: lägg till i lasten.</div>${list.map(t => `<div class="row"><button class="hit grow" data-act="tplload" data-n="${esc(t.name)}"><b>${esc(t.name)}</b><br><span class="muted">${t.items.length} artiklar</span></button><button class="small" data-act="tpladd" data-n="${esc(t.name)}" aria-label="Lägg till i lasten">+</button><button class="small" data-act="tpldel" data-n="${esc(t.name)}">✕</button></div>`).join('') || '<div class="muted">Inga mallar.</div>'}`);
 }
 function explainSheet() {
   const r = calc();
@@ -620,7 +620,8 @@ document.addEventListener('click', ev => {
     case 'clearown': if (confirm('Ta bort egen lista från telefonen?')) { store.set('own', []); render(); } break;
     case 'tpl': tplSheet(); break;
     case 'tplsave': { const n = $('#tplname').value.trim(); if (!n) break; const l = store.get('tpl', []).filter(t => t.name !== n); l.push({ name: n, items: S.items }); store.set('tpl', l); S.tpl = n; closeSheet(); toast('Mall sparad'); render(); break; }
-    case 'tplload': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t) { S.items = JSON.parse(JSON.stringify(t.items)); S.tpl = t.name; save(); } closeSheet(); render(); break; }
+    case 'tpladd': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t) { S.items = S.items.concat(JSON.parse(JSON.stringify(t.items))); save(); toast(`${t.name} lagd till lasten`); } closeSheet(); render(); break; }
+    case 'tplload': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t && S.items.length && !confirm(`Ladda mallen "${t.name}"?\n\nDin nuvarande last (${S.items.length} artiklar) tas bort.\n\nTryck + i stället för att lägga till mallen.`)) break; if (t) { S.items = JSON.parse(JSON.stringify(t.items)); S.tpl = t.name; save(); } closeSheet(); render(); break; }
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
     case 'close': closeSheet(); break;
