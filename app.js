@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.9.1';
+const VERSION = '0.9.2';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -286,13 +286,40 @@ function ownHit(a, i) {
   return `<button class="hit" data-act="addown" data-i="${i}"><b>${esc(a.fben)}</b><br><span class="muted">${esc(a.fbet)} · UN ${esc(a.un)} · ${esc(a.cl)}${a.kg ? ' · ' + fmt(a.kg) + ' kg/st' : ''}</span></button>`;
 }
 
+// Nödläge: korta åtgärder med källa.
+const NOD = [
+  ['🆘', 'Larma 112', [
+    ['Ring 112', 'Säg: var du är, vad som har hänt, UN-nummer och farlighetsnummer (orange skylt eller etikett), antal skadade.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Ha papper klara', 'Ha transportdokument och godsdeklaration klara för räddningstjänsten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Militär last', 'Larma också egen chef enligt order. Ammunition: begär ammunitionsröjning.', 'SäkI 13, H SÄK VapAm']]],
+  ['💥', 'Olycka', [
+    ['Gör så här', '1. Bromsa, stäng av motorn, bryt batteriet. 2. Ingen rökning, inga gnistor, ingen el-utrustning. 3. Larma 112. 4. Ta på varselväst, sätt ut varningsanordningar. 5. Gå bort från platsen. Be andra gå bort. Följ räddningstjänsten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Ammunition', 'Rör inte skadad ammunition. Spärra av. Kontakta ammunitionsröjning.', 'H SÄK VapAm']]],
+  ['💧', 'Läckage', [
+    ['Skydda dig', 'Gå inte i spill. Rör det inte. Andas inte in ånga, rök eller damm. Stå med vinden i ryggen (uppvind).', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Hindra spridning', 'Om det är säkert: använd utrustning på fordonet. Stoppa spill från brunnar, diken och vatten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Smutsiga kläder', 'Ta av förorenade kläder och skyddsutrustning. Lägg dem åt sidan säkert.', 'ADR-S 5.4.3 (skriftliga instruktioner)']]],
+  ['🔥', 'Brand', [
+    ['Liten brand', 'Om det är säkert: släck liten brand i däck, bromsar eller motorrum med brandsläckaren.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Brand i lasten', 'Släck inte brand i lastutrymmet. Gå bort från platsen. Larma 112.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Klass 1', 'Brand nära explosiva varor: risk för explosion. Utrym långt bort. Ta skydd.', 'ADR-S 5.4.3, H SÄK VapAm']]],
+  ['🌊', 'Vattenskydd', [
+    ['Vad är det?', 'Område som skyddar dricksvatten. Kommun eller länsstyrelse kan ha egna regler för farligt gods där, t.ex. förbud eller anmälan.', 'Miljöbalken 7 kap 21–22 §'],
+    ['Före resan', 'Kontrollera vägen. Kontrollera lokala föreskrifter hos kommunen eller länsstyrelsen.', 'Miljöbalken 7 kap 22 §'],
+    ['Vid läckage', 'Larma 112 direkt. Säg att det är ett vattenskyddsområde. Stoppa spill från brunnar och diken om det är säkert.', 'ADR-S 5.4.3 (skriftliga instruktioner)']]],
+  ['🚇', 'Tunnel, skyltar', [
+    ['C9 + T23', 'Förbud för fordon med farligt gods (orange skylt). Tavla T23 visar tunnelkategori B, C, D eller E.', 'Vägmärkesförordningen (2007:90)'],
+    ['Tunnelkod', 'Tabell A kolumn 15 visar tunnelkod för ämnet, t.ex. (D/E). Lasten får inte köra i tunnel med förbjuden kategori.', 'ADR-S 8.6, tabell A'],
+    ['D12 och F32', 'D12: påbjuden körriktning för fordon med farligt gods. F32: rekommenderad väg för farligt gods.', 'Vägmärkesförordningen (2007:90)']]],
+];
+
 function viewSearch() {
   const q = S.q;
   let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
   <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
-    h += `<div class="card"><b>Snabbval</b><div class="row" style="flex-wrap:wrap;margin-top:8px">${['diesel', 'skarp', 'handgranat', 'brandsläckare', 'orange skylt', 'olycka'].map(x => `<button class="small" data-act="q" data-q="${x}">${x}</button>`).join('')}</div></div>
-    <details><summary>💡 Du vet väl om att…</summary><div>
+    h += `<div class="card"><b>Vid nödläge</b><div class="nod">${NOD.map((n, i) => `<button data-act="nod" data-i="${i}">${n[0]} ${n[1]}</button>`).join('')}</div></div>
+    <details><summary>💡 Tips</summary><div>
     <div class="para"><b>Du kan använda FM-ADR utan internet.</b>Gör så här en gång, med internet:</div>
     <div class="para"><b>iPhone (Safari)</b>1. Öppna sidan i Safari.<br>2. Tryck på Dela (fyrkant med pil upp).<br>3. Tryck på "Lägg till på hemskärmen".<br>4. Tryck på "Lägg till".</div>
     <div class="para"><b>Android (Chrome)</b>1. Öppna sidan i Chrome.<br>2. Tryck på menyn (tre punkter).<br>3. Tryck på "Installera app" eller "Lägg till på startskärmen".</div>
@@ -644,6 +671,7 @@ document.addEventListener('click', ev => {
   const it = S.items[i];
   switch (a) {
     case 'q': S.q = b.dataset.q; render(); break;
+    case 'nod': { const n = NOD[+b.dataset.i]; sheet(`<h2>${n[0]} ${n[1]}</h2>` + n[2].map(([t, x, k]) => `<div class="para"><b>${esc(t)}</b>${esc(x)}${src(k)}</div>`).join('')); break; }
     case 'add': addItem(b.dataset.id); break;
     case 'addown': { const o = own()[i]; const e = adrFor(o); if (!e) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } addItem(e.id, `${o.fben}${o.fbet ? ' (' + o.fbet + ')' : ''}`, o.kg || 0); break; }
     case 'mode': S.mode = b.dataset.v; if (S.mode === 'CIV' && S.level === 'SPECIAL') S.level = 'VALUE'; save(); render(); break;
