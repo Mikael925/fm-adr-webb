@@ -45,3 +45,4 @@ body.light nav#tabs button{color:#fff}body.light nav#tabs button.menu{color:#111
 .menu-it{display:flex;align-items:center;gap:12px;justify-content:flex-start}.menu-it svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2}.menu-it.on{border-color:#fff}
 main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>details summary{font-size:16px}
+.card.res{padding:10px 14px}.card.res .row b{font-size:14px}.card.res .row b.ok,.card.res .row b.no{font-size:15px}.card.res .bar{height:4px;margin:6px 0}

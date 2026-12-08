@@ -326,9 +326,9 @@ function viewRakna() {
   h += seg('level', (S.mode === 'MIL' ? [['SPECIAL', 'Speciell']] : []).concat([['VALUE', S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6'], ['FULL', 'ADR fullt']]), r.level);
   h += `<label class="chk"><input type="checkbox" data-act="tank" ${S.tank ? 'checked' : ''}> Tank eller IBC</label>
   <label class="chk"><input type="checkbox" data-act="heavy" ${S.heavy ? 'checked' : ''}> Fordon över 7,5 ton</label>`;
-  h += `<div class="card"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
+  h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
-  <div class="${r.over ? 'no' : ''}">${esc(r.reason)}</div>${src(r.src)}</div>`;
+  <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
   h += `<h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last. Sök och lägg till artikel nedan.</div>`;
   h += r.items.map(i => {
