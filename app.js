@@ -94,12 +94,10 @@ function calc() {
   }
   const c1 = class1Div(items);
   const placards = level === 'FULL' ? [...(c1 ? [c1.div + c1.grp] : []), ...new Set(items.flatMap(i => labelsOf(i.e)).filter(l => l[0] === '7'))] : [];
-  if (placards.length) R(`Storetiketter (${placards.join(', ')}) på båda sidor och bak.`, 'ADR-S 5.3.1.4');
-  if (c1 && c1.mixed) W(`Klass 1 med olika underklasser (${c1.divs.join(', ')}). Hela lasten räknas och märks som ${c1.div}${c1.grp}.${c1.rule15 ? ' Regel: 1.5D tillsammans med 1.2 räknas som 1.1.' : ' Farligaste underklassen gäller (1.1, 1.5, 1.2, 1.3, 1.6, 1.4).'}`, 'ADR-S 5.3.1.1.2, 7.5.5.2.1');
+  if (placards.length) R(`Storetiketter (${placards.join(', ')}) på båda sidor och bak.`, 'ADR-S 5.3.1.1.2, 5.3.1.5');
+  if (c1 && c1.mixed) W(`Klass 1 med olika underklasser (${c1.divs.join(', ')}). Hela lasten räknas och märks som ${c1.div}${c1.grp}.${c1.rule15 ? ' Regel: 1.5D tillsammans med 1.2 räknas som 1.1.' : ' Farligaste underklassen gäller (1.1, 1.5, 1.2, 1.3, 1.6, 1.4).'}`, 'ADR-S 5.3.1.1.2, 7.5.5.2.2');
   const expl = items.filter(i => i.e.c === '1');
-  if (expl.some(i => !(i.e.cl || '').endsWith('S')) && items.some(i => i.e.c !== '1')) W('Klass 1 tillsammans med andra klasser. Kontrollera samlastning.', 'ADR-S 7.5.2.1');
-  const groups = [...new Set(expl.map(i => (i.e.cl || '').slice(-1)).filter(g => g && g !== 'S'))];
-  if (groups.length > 1) W(`Klass 1 med olika samhanteringsgrupper (${groups.join(', ')}). Kontrollera samlastning.`, 'ADR-S 7.5.2.2');
+  mixCheck(items).forEach(m => m.bad ? warn.unshift({ t: 'FÖRBJUDET: ' + m.t, s: m.s }) : W(m.t, m.s));
   if (expl.length) W('Klass 1: kontrollera transportskydd för ammunition.', 'H SÄK VapAm kap 5');
   if (items.some(i => catOf(i.e) < 0)) W('En artikel saknar transportkategori. Kontrollera i ADR-S tabell A.', 'ADR-S 3.2');
   if (over) warn.unshift({ t: `Lasten får inte köras som ${name}. Minska lasten eller välj ADR fullt.`, s: src });
@@ -109,7 +107,7 @@ function calc() {
   return { items, points, level, name, src, reason, req, warn, placards, over, labels: [...new Set(items.flatMap(i => labelsOf(i.e)))] };
 }
 
-// Klass 1, flera underklasser: farligaste gäller. 1.5D + 1.2 = 1.1 (ADR-S 5.3.1.1.2, 7.5.5.2.1).
+// Klass 1, flera underklasser: farligaste gäller. 1.5D + 1.2 = 1.1 (ADR-S 5.3.1.1.2, 7.5.5.2.2).
 const DIVORD = ['1.1', '1.5', '1.2', '1.3', '1.6', '1.4'];
 function class1Div(items) {
   const ex = items.filter(i => i.e.c === '1' && /^1\.[1-6]/.test(i.e.cl || ''));
@@ -118,6 +116,51 @@ function class1Div(items) {
   const rule15 = divs.includes('1.2') && ex.some(i => i.e.cl === '1.5D');
   const grps = [...new Set(ex.map(i => i.e.cl.slice(3)))];
   return { div: rule15 ? '1.1' : divs[0], grp: grps.length === 1 ? grps[0] : '', divs, rule15, mixed: divs.length > 1 };
+}
+
+// Samlastning (ADR-S 7.5.2.1, 7.5.2.2, 7.5.2.4). Kontrollerat mot ADR-S 2025 sid 1258–1260.
+const MIXG = { A: 'A', B: 'BDS', C: 'CDEGNS', D: 'BCDEGNS', E: 'CDEGNS', F: 'FS', G: 'CDEGS', H: 'HS', J: 'JS', L: 'L', N: 'CDENS', S: 'BCDEFGHJNS' };
+const NITRATES = ['1942', '2067', '3375', '1451', '2722', '1486', '1477', '1498', '1446', '2464', '1454', '1474', '1507'];
+function mixKind(e) {
+  const l = labelsOf(e), p = l[0] || '';
+  if (e.c === '1' && ['1', '1.4', '1.5', '1.6'].includes(p)) return { x: true, div: (e.cl || '').slice(0, 3), g: (e.cl || '').slice(3), p };
+  if (p === '4.1' && l.includes('1')) return { p: '4.1+1' };
+  if (p === '5.2' && l.includes('1')) return { p: '5.2+1' };
+  return { p };
+}
+function mixCheck(items) {
+  const out = [], seen = new Set();
+  const add = (bad, t, s) => { if (!seen.has(t)) { seen.add(t); out.push({ bad, t, s }); } };
+  const u = [...new Map(items.map(i => [i.e.id, i])).values()];
+  const nm = i => `UN ${i.e.un} (${i.e.c === '1' ? i.e.cl : 'klass ' + i.e.c})`;
+  for (let a = 0; a < u.length; a++) for (let b = a + 1; b < u.length; b++) {
+    let A = u[a], B = u[b], ka = mixKind(A.e), kb = mixKind(B.e);
+    if (ka.x && kb.x) {
+      const ga = ka.g, gb = kb.g; if (!ga || !gb) continue;
+      if (!(MIXG[ga] || '').includes(gb)) { add(true, `${nm(A)} och ${nm(B)}: samhanteringsgrupp ${ga} och ${gb} får inte lastas i samma fordon eller container.`, 'ADR-S 7.5.2.2'); continue; }
+      const pr = [ga, gb].sort().join('');
+      if (pr === 'BD') add(false, `${nm(A)} och ${nm(B)}: grupp B och D bara om de är effektivt åtskilda (skilda utrymmen eller godkänt skyddssystem). Kopia av myndighetens godkännande med godsdeklarationen.`, 'ADR-S 7.5.2.2 a), 5.4.1.2.1 d)');
+      if (ga === 'N' && gb === 'N' && A.e.un !== B.e.un) add(false, `${nm(A)} och ${nm(B)}: olika föremål 1.6N bara om provning visar att ingen extra risk finns. Annars räknas de som 1.1.`, 'ADR-S 7.5.2.2 b)');
+      if ((ga === 'N') !== (gb === 'N') && 'CDE'.includes(ga === 'N' ? gb : ga)) add(false, `Grupp N tillsammans med C, D eller E: föremålen i grupp N räknas som grupp D.`, 'ADR-S 7.5.2.2 c)');
+      if (ga === 'L' && A.e.un !== B.e.un) add(true, `${nm(A)} och ${nm(B)}: grupp L får bara lastas med ämnen av samma slag.`, 'ADR-S 7.5.2.2 d)');
+      continue;
+    }
+    if (kb.x) { [A, B] = [B, A]; [ka, kb] = [kb, ka]; }
+    if (ka.x) {
+      if (['2990', '3072'].includes(B.e.un)) continue;
+      if (ka.div === '1.4') {
+        if (ka.g === 'S' || (A.e.un === '0503' && B.e.un === '3268')) continue;
+        add(true, `${nm(A)} och ${nm(B)}: klass 1.4 (inte grupp S) får inte lastas med etikett ${kb.p}.`, 'ADR-S 7.5.2.1 a)');
+      } else if (ka.p === '1' && kb.p === '5.1' && NITRATES.includes(B.e.un) && /^BLANDSPRÄNGÄMNE/.test(A.e.sv || '') && A.e.un !== '0083') {
+        add(false, `${nm(A)} med ${nm(B)}: tillåtet om nitratet räknas som blandsprängämne i klass 1 (storetiketter, separation, stuvning, högsta last).`, 'ADR-S 7.5.2.1 d)');
+      } else add(true, `${nm(A)} och ${nm(B)}: klass 1 (etikett ${ka.p}) får inte lastas med etikett ${kb.p}.`, 'ADR-S 7.5.2.1');
+      continue;
+    }
+    for (const [x, y, ok] of [[ka, kb, ['4.1+1']], [kb, ka, ['4.1+1']], [ka, kb, ['5.2', '5.2+1']], [kb, ka, ['5.2', '5.2+1']]])
+      if (x.p === ok[ok.length - 1] && !ok.includes(y.p)) add(true, `${nm(A)} och ${nm(B)}: etikett ${x.p} får inte lastas med etikett ${y.p}.`, 'ADR-S 7.5.2.1');
+  }
+  if (u.some(i => mixKind(i.e).x && mixKind(i.e).div !== '1.4' && !['0161', '0499'].includes(i.e.un))) add(false, 'Gods i begränsad mängd (LQ) får inte lastas med denna klass 1-last.', 'ADR-S 7.5.2.4');
+  return out;
 }
 
 // ---------- Etiketter ----------
