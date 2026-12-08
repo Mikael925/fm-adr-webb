@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.5.0';
+const VERSION = '0.5.1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -17,12 +17,13 @@ const S = {
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
   tank: false, heavy: false, tpl: null,
 };
-const own = () => store.get('own', []);
+let AMKAT = [];
+const own = () => [...store.get('own', []), ...AMKAT];
 const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); };
 
 // ---------- Data ----------
 const byId = id => DB.byId.get(id);
-const nameOf = e => DB.names[e.un] || e.fi;
+const nameOf = e => DB.names[e.un] || e.sv;
 const labelsOf = e => (e.lab || '').split(/[ +]+/).map(x => x.trim()).filter(Boolean);
 const variant = e => [`Klass ${e.c}`, e.cl && e.cl !== e.c ? e.cl : null, e.pg ? `FG ${e.pg}` : null].filter(Boolean).join(' · ');
 const catOf = e => (e.cat === undefined || e.cat === null || e.cat === '') ? -1 : Number(e.cat);
@@ -33,7 +34,7 @@ function searchAdr(q, limit = 30) {
   const d = q.replace(/^un\s*/, '');
   if (/^\d+$/.test(d)) return DB.rows.filter(e => e.un.startsWith(d) || e.un.includes(d)).slice(0, limit);
   const al = new Set(Object.entries(DB.aliases).filter(([k]) => k.includes(q) || q.includes(k)).flatMap(([, v]) => v));
-  const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.fi.toLowerCase().includes(q));
+  const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.sv.toLowerCase().includes(q));
   return hits.sort((a, b) => (al.has(a.un) || DB.names[a.un] ? 0 : 1) - (al.has(b.un) || DB.names[b.un] ? 0 : 1)).slice(0, limit);
 }
 function searchOwn(q, limit = 30) {
@@ -140,7 +141,13 @@ function viewSearch() {
   <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Snabbval</b><div class="row" style="flex-wrap:wrap;margin-top:8px">${['diesel', 'skarp', 'handgranat', 'brandsläckare', 'orange skylt', 'olycka'].map(x => `<button class="small" data-act="q" data-q="${x}">${x}</button>`).join('')}</div></div>
-    <div class="card muted">Appen fungerar utan internet efter första besöket. iPhone: Safari → Dela → Lägg till på hemskärmen. Android: Chrome → meny → Installera app.</div>`;
+    <details open><summary>💡 Du vet väl om att…</summary><div>
+    <div class="para"><b>Du kan använda FM-ADR utan internet.</b>Gör så här en gång, med internet:</div>
+    <div class="para"><b>iPhone (Safari)</b>1. Öppna sidan i Safari.<br>2. Tryck på Dela (fyrkant med pil upp).<br>3. Tryck på "Lägg till på hemskärmen".<br>4. Tryck på "Lägg till".</div>
+    <div class="para"><b>Android (Chrome)</b>1. Öppna sidan i Chrome.<br>2. Tryck på menyn (tre punkter).<br>3. Tryck på "Installera app" eller "Lägg till på startskärmen".</div>
+    <div class="para"><b>Starta sedan från ikonen</b>Appen fungerar nu utan internet. Data finns i telefonen.</div>
+    <div class="para"><b>OBS</b>• Öppna appen en gång med internet först. Annars finns inga data i telefonen.<br>• Nya versioner kommer bara när du har internet. Öppna appen med internet ibland.<br>• Om du tömmer webbläsarens data, tas appens data bort. Din last och egna lista tas också bort.<br>• Länkar till böcker under ADR-info kräver internet.</div>
+    </div></details>`;
   } else {
     const info = searchInfo(q), ow = searchOwn(q, 10), adr = searchAdr(q, 15);
     if (info.length) h += `<h2>Svar från inbyggd text</h2>` + info.map(({ s, p }) => `<div class="card"><b>${esc(p.t)}</b><div>${esc(p.x)}</div>${src(p.s)}<div class="src">${esc(s.title)}</div></div>`).join('');
@@ -182,9 +189,9 @@ function viewRakna() {
     <div class="muted" style="margin-top:4px">Poäng: ${fmt(i.qty)} × ${factor(catOf(e))} = <b>${fmt(i.qty * factor(catOf(e)))}</b></div></div>`;
   }).join('');
   h += `<h2>Lägg till artikel</h2><input type="search" id="addq" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
-  h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${own().length ? `<b>${own().length} artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
+  h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
   <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st). Filen stannar i telefonen. Den skickas inte till internet.</div>
-  <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${own().length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
+  <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
   if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
   return h;
 }
@@ -276,8 +283,7 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'addq') { S.addQ = ev.target.value; $('#addres').innerHTML = addResults(); }
 });
 
-async function importCsv(file) {
-  const text = await file.text();
+function parseCsv(text) {
   const out = [];
   for (const line of text.split(/\r?\n/)) {
     const c = line.split(/[;\t]/).map(x => x.trim().replace(/^"|"$/g, ''));
@@ -286,6 +292,10 @@ async function importCsv(file) {
     if (un.length !== 4) continue;
     out.push({ fbet: c[0], fben: c[1], un, cl: c[3], kg: num(c[4] || '') });
   }
+  return out;
+}
+async function importCsv(file) {
+  const out = parseCsv(await file.text());
   store.set('own', out);
   toast(`${out.length} artiklar importerade`);
   render();
@@ -299,6 +309,7 @@ function render() {
 (async function init() {
   if (store.get('light', false)) document.body.classList.add('light');
   const [a, i] = await Promise.all([fetch('data/adr.json').then(r => r.json()), fetch('data/info.json').then(r => r.json())]);
+  AMKAT = parseCsv(await fetch('data/amkat.csv').then(r => r.ok ? r.text() : '').catch(() => ''));
   DB = a; DB.byId = new Map(a.rows.map(r => [r.id, r])); INFO = i;
   S.items = S.items.filter(x => DB.byId.has(x.id));
   render();
