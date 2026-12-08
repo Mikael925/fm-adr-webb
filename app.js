@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.6.1';
+const VERSION = '0.6.2';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -358,6 +358,7 @@ function viewSummary() {
   const r = calc();
   let h = `<h1>Sammanfattning<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
   h += `<div class="card"><div class="row"><div class="grow">${r.items.length} artiklar · ${esc(r.name)}<br><span class="muted">Regler: ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'}</span></div><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b><button class="info-btn" data-act="explain">i</button></div></div>`;
+  h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>📄 Godsdeklaration (svenska / English) – PDF</button>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last än. Gå till Räkna och lägg till artiklar, eller ladda en mall.</div>`;
   const mk = marking(r);
   h += `<h2>Fordonet och märkning</h2><div class="seg wrap">${VEH.map(([v, t]) => `<button data-act="veh" data-v="${v}" class="${v === S.veh ? 'on' : ''}">${t}</button>`).join('')}</div>`;
@@ -368,7 +369,6 @@ function viewSummary() {
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(i.qty * factor(catOf(i.e)))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
-  h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>Godsdeklaration (svenska / English) + PDF</button>`;
   h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>`;
   if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
@@ -378,8 +378,8 @@ function viewSummary() {
 
 // ---------- Godsdeklaration (ADR-S 5.4.1) + PDF ----------
 const T = {
-  sv: { title: 'GODSDEKLARATION', sub: 'Transportdokument för farligt gods (ADR-S 5.4.1)', from: 'Avsändare', to: 'Mottagare', date: 'Datum', veh: 'Fordon / reg.nr', goods: 'Farligt gods', pk: 'Antal kollin', qty: 'Mängd', nex: 'Nettovikt explosivämne', tot1: 'Total nettovikt explosivämne, klass 1', lvl: 'Transport enligt', cat: 'Transportkategori', val: 'Beräknat värde', sign: 'Avsändarens underskrift', foot: 'Skapad med FM-ADR webb v', chk: 'Kontrollera alla uppgifter före transport.', nolang: '' },
-  en: { title: 'TRANSPORT DOCUMENT', sub: 'Dangerous goods (ADR 5.4.1)', from: 'Consignor', to: 'Consignee', date: 'Date', veh: 'Vehicle / reg. no.', goods: 'Dangerous goods', pk: 'Number of packages', qty: 'Quantity', nex: 'Net explosive mass', tot1: 'Total net explosive mass, Class 1', lvl: 'Carriage under', cat: 'Transport category', val: 'Calculated value', sign: "Consignor's signature", foot: 'Created with FM-ADR web v', chk: 'Check all data before carriage.', nolang: 'Name in Swedish: English name not yet in the app.' },
+  sv: { page: 'Sida', carrier: 'Transportör / förband', c_un: 'UN-nr', c_name: 'Officiell transportbenämning', c_lab: 'Etikett / klass.kod', c_pg: 'FG', c_tun: 'Tunnel-kod', c_pk: 'Antal och typ av kollin', c_qty: 'Mängd', c_cat: 'T-kat', nexs: 'netto expl.', totals: 'Summor', other: 'Övriga uppgifter', recv: 'Mottaget av förare (namn, underskrift)', place: 'Ort', title: 'GODSDEKLARATION', sub: 'Transportdokument för farligt gods (ADR-S 5.4.1)', from: 'Avsändare', to: 'Mottagare', date: 'Datum', veh: 'Fordon / reg.nr', goods: 'Farligt gods', pk: 'Antal kollin', qty: 'Mängd', nex: 'Nettovikt explosivämne', tot1: 'Total nettovikt explosivämne, klass 1', lvl: 'Transport enligt', cat: 'Transportkategori', val: 'Beräknat värde', sign: 'Avsändarens namn och underskrift', foot: 'Skapad med FM-ADR webb v', chk: 'Kontrollera alla uppgifter före transport.', nolang: '' },
+  en: { page: 'Page', carrier: 'Carrier / unit', c_un: 'UN No.', c_name: 'Proper shipping name', c_lab: 'Label / class. code', c_pg: 'PG', c_tun: 'Tunnel code', c_pk: 'Number and type of packages', c_qty: 'Quantity', c_cat: 'T-cat', nexs: 'net expl.', totals: 'Totals', other: 'Other information', recv: 'Received by driver (name, signature)', place: 'Place', title: 'TRANSPORT DOCUMENT', sub: 'Dangerous goods (ADR 5.4.1)', from: 'Consignor', to: 'Consignee', date: 'Date', veh: 'Vehicle / reg. no.', goods: 'Dangerous goods', pk: 'Number of packages', qty: 'Quantity', nex: 'Net explosive mass', tot1: 'Total net explosive mass, Class 1', lvl: 'Carriage under', cat: 'Transport category', val: 'Calculated value', sign: "Consignor's name and signature", foot: 'Created with FM-ADR web v', chk: 'Check all data before carriage.', nolang: 'Name in Swedish: English name not yet in the app.' },
 };
 const LVL_EN = { 'Speciell tillämpning': 'Special application (SäkI Tp FG 13)', 'Värdeberäknad mängd': 'Calculated quantity, max 1000 (SäkI Tp FG 13 / ADR 1.1.3.6)', 'Undantag 1.1.3.6': 'Exemption ADR 1.1.3.6', 'ADR fullt ut': 'Full ADR' };
 function dgLine(e, lang) {
@@ -416,28 +416,134 @@ function dgDoc(lang) {
   L(`${t.foot}${VERSION}. ${t.chk}`, { size: 8 });
   return out;
 }
-function pdfBytes(lines) {
-  const W = 595, H = 842, M = 50, pages = [[]];
-  let y = H - M;
-  const wrap = (s, size) => { const max = Math.floor((W - 2 * M) / (size * 0.5)); const out = []; let cur = ''; for (const w of s.split(' ')) { if ((cur + ' ' + w).trim().length > max && cur) { out.push(cur); cur = '    ' + w; } else cur = (cur ? cur + ' ' : '') + w; } out.push(cur); return out; };
-  for (const l of lines) { const size = l.size || 11; for (const part of wrap(l.t || ' ', size)) { if (y < M + size) { pages.push([]); y = H - M; } pages[pages.length - 1].push({ x: M, y, size, bold: l.bold, t: part }); y -= size * 1.45; } }
-  const enc = s => s.replace(/[^\x20-\xff]/g, c => ({ '•': '\x95', '–': '\x96', '—': '\x97', '…': '\x85', '’': '\x92', '·': '\xb7', '×': '\xd7' }[c] || '?')).replace(/([\\()])/g, '\\$1');
-  const objs = [];
-  const add = s => { objs.push(s); return objs.length; };
+const PDFENC = s => String(s).replace(/[^\x20-\xff]/g, c => ({ '•': '\x95', '–': '\x96', '—': '\x97', '…': '\x85', '’': '\x92', '·': '\xb7', '×': '\xd7', '≤': '<=' }[c] || '?')).replace(/([\\()])/g, '\\$1');
+// pages: [[op]], op = {t,x,y,size,bold} | {r:[x,y,w,h], fill} | {l:[x1,y1,x2,y2], w}
+function pdfWrite(pages) {
+  const W = 595, H = 842, objs = [], add = o => { objs.push(o); return objs.length; };
   const fR = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const fB = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-  const pagesId = objs.length + 1; objs.push(null);
-  const kids = [];
-  pages.forEach(pg => { const c = 'BT\n' + pg.map(o => `/${o.bold ? 'F2' : 'F1'} ${o.size} Tf 1 0 0 1 ${o.x} ${o.y.toFixed(1)} Tm (${enc(o.t)}) Tj`).join('\n') + '\nET'; const cs = add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`); kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R >> >> /Contents ${cs} 0 R >>`)); });
+  const pagesId = add(null), kids = [];
+  pages.forEach(pg => {
+    const c = pg.map(o => o.r ? `${o.fill ? o.fill + ' rg ' : ''}0.7 w ${o.r.map(v => v.toFixed(1)).join(' ')} re ${o.fill ? 'B' : 'S'} 0 g`
+      : o.l ? `${o.w || 0.7} w ${o.l[0].toFixed(1)} ${o.l[1].toFixed(1)} m ${o.l[2].toFixed(1)} ${o.l[3].toFixed(1)} l S`
+      : `BT /${o.bold ? 'F2' : 'F1'} ${o.size || 10} Tf 1 0 0 1 ${o.x.toFixed(1)} ${o.y.toFixed(1)} Tm (${PDFENC(o.t)}) Tj ET`).join('\n');
+    const cs = add(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${fR} 0 R /F2 ${fB} 0 R >> >> /Contents ${cs} 0 R >>`));
+  });
   objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
   const cat = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
-  let out = '%PDF-1.4\n', offs = [];
+  let out = '%PDF-1.4\n'; const offs = [];
   objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const x = out.length;
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${x}\n%%EOF`;
   return Uint8Array.from(out, c => c.charCodeAt(0) & 255);
 }
-function dgPdf(lang) { savePdf(pdfBytes(dgDoc(lang)), `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`); }
+const tw = (s, size, bold) => String(s).length * size * (bold ? 0.58 : 0.53);
+function wrapW(s, size, w, bold) { const out = []; let cur = ''; for (const word of String(s).split(' ')) { const t = cur ? cur + ' ' + word : word; if (tw(t, size, bold) > w && cur) { out.push(cur); cur = word; } else cur = t; } if (cur) out.push(cur); return out.length ? out : ['']; }
+// Enkel textlista -> PDF (sammanfattning)
+function pdfBytes(lines) {
+  const H = 842, M = 50, pages = [[]]; let y = H - M;
+  for (const l of lines) { const size = l.size || 11; for (const part of wrapW(l.t || ' ', size, 495, l.bold)) { if (y < M + size) { pages.push([]); y = H - M; } pages[pages.length - 1].push({ x: M, y, size, bold: l.bold, t: part }); y -= size * 1.45; } }
+  return pdfWrite(pages);
+}
+// Godsdeklaration: layout enligt ADR-S 5.4.5 (formulär för multimodal transport av farligt gods, UN/ECE)
+const MF = {
+  sv: { h: 'FORMULÄR FÖR MULTIMODAL TRANSPORT AV FARLIGT GODS', cont: 'Fortsättning', f1: '1. Avsändare', f2: '2. Godsdeklarationsnummer', f3: (a, b) => `3. Sida ${a} av ${b} sidor`, f4: '4. Transportörens referensnummer', f5: '5. Speditörens referensnummer', f6: '6. Mottagare', f7: '7. Transportör (ifylles av transportören)',
+    decl: 'AVSÄNDARDEKLARATION', declT: 'Härmed intygar jag att innehållet i denna sändning är fullständigt och noggrant beskrivet av nedan angivna officiella transportbenämning och är rätt klassificerat, förpackat, märkt och etiketterat, och att det enligt tillämpliga internationella och nationella bestämmelser i alla avseenden befinner sig i ett för transporten lämpligt tillstånd.',
+    f8: '8. Denna sändning uppfyller föreskrivna gränsvärden för (stryk det ej tillämpliga)', air: 'PASSAGERAR- OCH FRAKTFLYG     ENDAST FRAKTFLYG', f9: '9. Övrig hanteringsinformation', f10: '10. Fartygs-/flight nummer och datum', f11: '11. Hamn/lastningsplats', f12: '12. Hamn/lossningsplats', f13: '13. Bestämmelseort',
+    f14: '14. Transportmärkning', f14b: '* Antal och slag av kollin, godsbeskrivning', gross: 'Bruttovikt (kg)', net: 'Nettovikt', cube: 'Volym (m3)', star: '* FÖR FARLIGT GODS: UN-nummer, officiell transportbenämning, klass, förpackningsgrupp (om sådan finns) och alla andra uppgifter som föreskrivs i gällande regelverk.',
+    f15: '15. Containerns märkningsnummer / Fordonets registreringsnummer', f16: '16. Sigillnummer', f17: '17. Mått och typ av container/fordon', f18: '18. Taravikt (kg)', f19: '19. Total bruttovikt (taravikt inräknad) (kg)',
+    pack: 'STUVNINGSINTYG', packT: 'Härmed förklarar jag att ovan beskrivet gods stuvats i ovan angiven container/ovan angivet fordon enligt gällande bestämmelser.', packM: 'SKA FÖR VARJE LASTNING I CONTAINER/FORDON KOMPLETTERAS OCH UNDERTECKNAS AV DEN PERSON SOM ÄR ANSVARIG FÖR STUVNINGEN/LASTNINGEN',
+    f20: '20. Firmanamn', f21: '21. MOTTAGNINGSBEKRÄFTELSE', f21T: 'Ovan beskrivna antal kollin/containrar/släp har mottagits i gott skick, med undantag av följande: NOTERINGAR AV MOTTAGANDE ORGANISATION:', f22: '22. Firmanamn (för avsändaren som iordningställer detta dokument)',
+    nf: 'Den intygandes namn och funktion', pd: 'Ort och datum', sg: 'Den intygandes underskrift', hn: 'Transportörens namn', vr: 'Fordonets registreringsnummer', sd: 'Underskrift och datum', drv: 'FORDONSFÖRARENS UNDERSKRIFT',
+    nex: 'netto explosivämne', tot1: 'Total nettovikt explosivämne, klass 1', cat: 'Transportkategori', val: 'Beräknat värde (ADR-S 1.1.3.6.4)', lvl: 'Transport enligt', road: 'Ej tillämpligt (vägtransport)' },
+  en: { h: 'MULTIMODAL DANGEROUS GOODS FORM', cont: 'Continuation', f1: '1. Shipper/Consignor/Sender', f2: '2. Transport document number', f3: (a, b) => `3. Page ${a} of ${b} pages`, f4: "4. Shipper's reference", f5: "5. Freight forwarder's reference", f6: '6. Consignee', f7: '7. Carrier (to be completed by the carrier)',
+    decl: "SHIPPER'S DECLARATION", declT: 'I hereby declare that the contents of this consignment are fully and accurately described below by the proper shipping name, and are classified, packaged, marked and labelled/placarded and are in all respects in proper condition for transport according to the applicable international and national governmental regulations.',
+    f8: '8. This shipment is within the limitations prescribed for (delete non-applicable)', air: 'PASSENGER AND CARGO AIRCRAFT     CARGO AIRCRAFT ONLY', f9: '9. Additional handling information', f10: '10. Vessel/flight No. and date', f11: '11. Port/place of loading', f12: '12. Port/place of discharge', f13: '13. Destination',
+    f14: '14. Shipping marks', f14b: '* Number and kind of packages; description of goods', gross: 'Gross mass (kg)', net: 'Net mass', cube: 'Cube (m3)', star: '* DANGEROUS GOODS: you must specify: UN No., proper shipping name, hazard class, packing group (where assigned) and any other element of information required under applicable regulations.',
+    f15: '15. Container identification No. / vehicle registration No.', f16: '16. Seal number(s)', f17: '17. Container/vehicle size & type', f18: '18. Tare mass (kg)', f19: '19. Total gross mass (including tare) (kg)',
+    pack: 'CONTAINER/VEHICLE PACKING CERTIFICATE', packT: 'I hereby declare that the goods described above have been packed/loaded into the container/vehicle identified above in accordance with the applicable provisions.', packM: 'MUST BE COMPLETED AND SIGNED FOR ALL CONTAINER/VEHICLE LOADS BY PERSON RESPONSIBLE FOR PACKING/LOADING',
+    f20: '20. Name of company', f21: '21. RECEIVING ORGANIZATION RECEIPT', f21T: 'Received the above number of packages/containers/trailers in apparent good order and condition unless stated hereon: RECEIVING ORGANIZATION REMARKS:', f22: '22. Name of company (OF SHIPPER PREPARING THIS NOTE)',
+    nf: 'Name/status of declarant', pd: 'Place and date', sg: 'Signature of declarant', hn: "Haulier's name", vr: 'Vehicle reg. no.', sd: 'Signature and date', drv: "DRIVER'S SIGNATURE",
+    nex: 'net explosive mass', tot1: 'Total net explosive mass, Class 1', cat: 'Transport category', val: 'Calculated value (ADR 1.1.3.6.4)', lvl: 'Carriage under', road: 'Not applicable (road)' },
+};
+function dgForm(lang) {
+  const r = calc(), t = MF[lang], d = store.get('dg', {}), pages = [];
+  const X = 30, W = 535, TOP = 812, BOT = 30;
+  let P;
+  const txt = (x, y, s, size = 8, bold = false) => P.push({ t: s, x, y, size, bold });
+  const box = (x, y, w, h, fill) => P.push({ r: [x, y, w, h], fill });
+  const para = (x, y, w, s, size, bold, max = 99) => { const ls = wrapW(s, size, w, bold).slice(0, max); ls.forEach((l, k) => txt(x, y - k * size * 1.2, l, size, bold)); return ls.length * size * 1.2; };
+  const cell = (x, yT, w, h, lab, val, o = {}) => { box(x, yT - h, w, h); let used = para(x + 3, yT - 7, w - 6, lab, 5.8, false, 3); if (val) para(x + 4, yT - 9 - used, w - 8, val, o.size || 8.5, o.bold !== false, Math.max(1, Math.floor((h - used - 6) / ((o.size || 8.5) * 1.2)))); };
+  // Varulista
+  const rows = r.items.map(i => {
+    const e = i.e, l = labelsOf(e), en = lang === 'en' && DB.en && DB.en[e.un];
+    const lab = e.c === '1' ? e.cl + l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)).map(x => ` (${x})`).join('') : (l.length ? l[0] + (l.length > 1 ? ' (' + l.slice(1).join(', ') + ')' : '') : e.c);
+    const pg = /^I{1,3}$/.test(e.pg) ? ', ' + (lang === 'en' ? 'PG ' : 'FG ') + e.pg : '';
+    const desc = `${i.pk ? fmt(i.pk) + ' ' + (i.pkd || (lang === 'en' ? 'packages' : 'kollin')) + ', ' : ''}UN ${e.un} ${en || e.sv}, ${lab}${pg}, ${e.tun ? '(' + e.tun + ')' : '(-)'}`;
+    const net = e.c === '1' ? `${fmt(i.qty)} kg ${t.nex}` : `${fmt(i.qty)} ${e.c === '3' ? 'l' : 'kg'}`;
+    return { mark: i.name && i.name !== nameOf(e) && i.name !== e.sv ? i.name : '', desc, net, gross: i.gw ? fmt(i.gw) : '' };
+  });
+  const ex = r.items.filter(i => i.e.c === '1'), sums = [];
+  if (ex.length) { [...new Set(ex.map(i => i.e.un))].forEach(un => sums.push(`UN ${un}: ${fmt(ex.filter(i => i.e.un === un).reduce((a, i) => a + i.qty, 0))} kg ${t.nex}`)); sums.push(`${t.tot1}: ${fmt(ex.reduce((a, i) => a + i.qty, 0))} kg`); }
+  if (r.level !== 'FULL') { [1, 2, 3, 4].forEach(c => { const q = r.items.filter(i => catOf(i.e) === c).reduce((a, i) => a + i.qty, 0); if (q) sums.push(`${t.cat} ${c}: ${fmt(q)} × ${factor(c)} = ${fmt(q * factor(c))}`); }); sums.push(`${t.val}: ${fmt(r.points)}`); }
+  const C = [[t.f14, 95], [t.f14b, 270], [t.gross, 55], [t.net, 80], [t.cube, 35]];
+  const rowH = rw => Math.max(16, Math.max(wrapW(rw.desc, 8, C[1][1] - 8, true).length, wrapW(rw.mark, 7.5, C[0][1] - 6).length, wrapW(rw.net, 8, C[3][1] - 6).length) * 9.6 + 6);
+  // Dela rader på sidor
+  const firstAvail = 300, contAvail = 640; const chunks = [[]]; let left = firstAvail;
+  rows.forEach(rw => { const h = rowH(rw); if (h > left) { chunks.push([]); left = contAvail; } chunks[chunks.length - 1].push(rw); left -= h; });
+  const N = chunks.length;
+  const head = (n) => {
+    P = []; pages.push(P);
+    txt(X, TOP + 6, t.h + (n > 1 ? ' – ' + t.cont : ''), 11, true);
+    let y = TOP;
+    cell(X, y, W / 2, 50, t.f1, d.from);
+    cell(X + W / 2, y, W / 2, 17, t.f2, d.docnr, { size: 8 }); cell(X + W / 2, y - 17, W / 4, 17, t.f3(n, N), ''); cell(X + 3 * W / 4, y - 17, W / 4, 17, t.f4, d.ref, { size: 7.5 }); cell(X + W / 2, y - 34, W / 2, 16, t.f5, '');
+    y -= 50; return y;
+  };
+  const table = (y, list, withSums) => {
+    let cx = X; C.forEach(([n, w]) => { box(cx, y - 20, w, 20, '0.92 0.92 0.92'); para(cx + 3, y - 7, w - 6, n, 5.8, true, 2); cx += w; }); y -= 20;
+    const y0 = y;
+    list.forEach(rw => { const h = rowH(rw); let cx = X; [rw.mark, rw.desc, rw.gross, rw.net, ''].forEach((v, k) => { box(cx, y - h, C[k][1], h); para(cx + 3, y - 10, C[k][1] - 7, v, k === 1 ? 8 : 7.5, k === 1, 9); cx += C[k][1]; }); y -= h; });
+    if (withSums && sums.length) { const h = sums.length * 10 + 8; box(X, y - h, W, h); sums.forEach((s2, k) => txt(X + 98, y - 10 - k * 10, s2, 8, k === sums.length - 1)); y -= h; }
+    // svart randad högerkant (farligt gods)
+    for (let yy = y0; yy > y + 4; yy -= 8) P.push({ l: [X + W - 6, yy, X + W, yy - 6], w: 1.4 });
+    P.push({ l: [X + W, y0, X + W, y], w: 2 });
+    return y;
+  };
+  chunks.forEach((list, n) => {
+    let y = head(n + 1);
+    if (n === 0) {
+      cell(X, y, W / 2, 46, t.f6, d.to); cell(X + W / 2, y, W / 2, 46, t.f7, d.carrier); y -= 46;
+      box(X, y - 44, W / 2, 44); txt(X + 3, y - 8, t.decl, 7, true); para(X + 3, y - 16, W / 2 - 6, t.declT, 5.6, false, 6);
+      cell(X + W / 2, y, W / 2, 44, t.f9, `${t.lvl}: ${lang === 'en' ? (LVL_EN[r.name] || r.name) : r.name + (S.mode === 'MIL' && r.level !== 'FULL' ? ' (SäkI Tp FG 13)' : '')}${d.note ? '. ' + d.note : ''}`, { size: 7.5 }); y -= 44;
+      box(X, y - 22, W / 2, 22); para(X + 3, y - 7, W / 2 - 6, t.f8, 5.8, false, 1); txt(X + 6, y - 18, t.air, 6.5); P.push({ l: [X + 4, y - 16, X + W / 2 - 4, y - 16], w: 0.8 });
+      cell(X + W / 2, y, W / 2, 22, t.f13, d.dest, { size: 8 }); y -= 22;
+      cell(X, y, W / 4, 22, t.f10, t.road, { size: 6.5, bold: false }); cell(X + W / 4, y, W / 4, 22, t.f11, d.load, { size: 7.5 }); cell(X + W / 2, y, W / 2, 22, t.f12, d.dest, { size: 7.5 }); y -= 26;
+    } else y -= 4;
+    y = table(y, list, n === N - 1);
+    para(X, y - 7, W, t.star, 5.6, false, 2); y -= 16;
+    if (n === N - 1) {
+      const w5 = [140, 60, 120, 75, 140];
+      let cx = X; [[t.f15, d.veh], [t.f16, ''], [t.f17, (VEH.find(v => v[0] === S.veh) || [, ''])[1]], [t.f18, ''], [t.f19, '']].forEach(([a, b], k) => { cell(cx, y, w5[k], 28, a, b, { size: 7.5 }); cx += w5[k]; }); y -= 28;
+      const w3 = W / 3, h3 = 150;
+      // 20 Stuvningsintyg
+      box(X, y - h3, w3, h3); txt(X + 3, y - 8, t.pack, 6.5, true); let u = para(X + 3, y - 16, w3 - 6, t.packT, 5.6, false, 5); para(X + 3, y - 18 - u, w3 - 6, t.packM, 5.2, true, 4);
+      // 21 Mottagning
+      box(X + w3, y - h3, w3, h3); txt(X + w3 + 3, y - 8, t.f21, 6.5, true); para(X + w3 + 3, y - 16, w3 - 6, t.f21T, 5.6, false, 5);
+      // 22 Avsändare
+      box(X + 2 * w3, y - h3, w3, h3); para(X + 2 * w3 + 3, y - 8, w3 - 6, t.f22, 5.8, true, 2);
+      const yy = y - 62;
+      cell(X, yy, w3, 22, t.f20, d.packer || d.carrier, { size: 7.5 }); cell(X, yy - 22, w3, 22, t.nf, ''); cell(X, yy - 44, w3, 22, t.pd, ''); cell(X, yy - 66, w3, 22, t.sg, '');
+      cell(X + w3, yy, w3, 22, t.hn, d.carrier, { size: 7.5 }); cell(X + w3, yy - 22, w3, 22, t.vr, d.veh, { size: 7.5 }); cell(X + w3, yy - 44, w3, 22, t.sd, ''); cell(X + w3, yy - 66, w3, 22, t.drv, '');
+      cell(X + 2 * w3, y - 20, w3, 42, '', d.from, { size: 7.5 }); cell(X + 2 * w3, yy, w3, 22, t.nf, ''); cell(X + 2 * w3, yy - 22, w3, 22, t.pd, ''); cell(X + 2 * w3, yy - 44, w3, 44, t.sg, '');
+      y -= h3 + 6;
+    }
+    txt(X, BOT - 10, `FM-ADR webb v${VERSION} · ${lang === 'en' ? 'Layout: ADR 5.4.5 (UN/ECE). Check all data before carriage.' : 'Layout: ADR-S 5.4.5 (UN/ECE). Kontrollera alla uppgifter före transport.'}${lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.un])) ? ' Proper shipping names shown in Swedish.' : ''}`, 6);
+  });
+  return pages;
+}
+function dgPdf(lang) { savePdf(pdfWrite(dgForm(lang)), `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`); }
 
 function sumPdf() {
   const r = calc(), L = [], mk = marking(r);
@@ -465,9 +571,9 @@ function dgSheet(lang = S.dgLang || 'sv') {
   const d = store.get('dg', {}), r = calc();
   const inp = (k, ph) => `<input type="text" data-act="dgf" data-k="${k}" placeholder="${ph}" value="${esc(d[k] || '')}">`;
   sheet(`<h2>Godsdeklaration</h2>${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
-  <div class="col">${inp('from', 'Avsändare: namn och adress')}${inp('to', 'Mottagare: namn och adress')}${inp('veh', 'Fordon / reg.nr (frivilligt)')}</div>
+  <div class="col">${inp('from', 'Avsändare: namn och adress')}${inp('to', 'Mottagare: namn och adress')}${inp('carrier', 'Transportör / förband (frivilligt)')}${inp('veh', 'Fordon / reg.nr (frivilligt)')}${inp('docnr', '2. Godsdeklarationsnummer (frivilligt)')}${inp('ref', '4. Referensnummer (frivilligt)')}${inp('load', '11. Lastningsplats')}${inp('dest', '12–13. Lossningsplats / bestämmelseort')}${inp('note', '9. Övrig hanteringsinformation (frivilligt)')}</div>
   <h2>Kollin</h2>${r.items.map(i => `<div class="card"><b>UN ${esc(i.e.un)}</b> <span class="muted">${esc(i.name || nameOf(i.e))}</span><div class="row" style="margin-top:6px"><input type="number" inputmode="numeric" style="width:90px" data-act="dgpk" data-i="${i.idx}" placeholder="Antal" value="${i.pk || ''}"><input type="text" class="grow" data-act="dgpkd" data-i="${i.idx}" placeholder="Typ, t.ex. lådor (4G)" value="${esc(i.pkd || '')}"></div></div>`).join('')}
-  <h2>Förhandsvisning</h2><div class="card doc">${dgDoc(lang).map(l => `<div style="${l.bold ? 'font-weight:700;' : ''}${l.size ? 'font-size:' + Math.round(l.size * 1.2) + 'px' : ''}">${esc(l.t) || '&nbsp;'}</div>`).join('')}</div>
+  <p class="muted">PDF:en följer formuläret i ADR-S 5.4.5 (UN/ECE, används i hela EU).</p><h2>Innehåll</h2><div class="card doc">${dgDoc(lang).map(l => `<div style="${l.bold ? 'font-weight:700;' : ''}${l.size ? 'font-size:' + Math.round(l.size * 1.2) + 'px' : ''}">${esc(l.t) || '&nbsp;'}</div>`).join('')}</div>
   <button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 1.1.3.6')}`);
 }
 
