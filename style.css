@@ -46,3 +46,7 @@ body.light nav#tabs button{color:#fff}body.light nav#tabs button.menu{color:#111
 main{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>details summary{font-size:16px}
 .card.res{padding:10px 14px}.card.res .row b{font-size:14px}.card.res .row b.ok,.card.res .row b.no{font-size:15px}.card.res .bar{height:4px;margin:6px 0}
+.card.item{padding:10px 14px}.card.item b{font-size:15px}.card.item .muted{font-size:12px}.card.item .row button.small{min-height:36px;min-width:36px;padding:0 10px}
+.card.item .qty{margin-top:6px}.card.item .qty button{min-width:44px;min-height:40px;height:40px;padding:0}.card.item .qty input{height:40px;min-height:40px;padding:0 6px;font-size:16px;max-width:90px}
+.card.item .qty input::-webkit-inner-spin-button,.card.item .qty input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.card.item .qty input{-moz-appearance:textfield}
+.card.item .src b{font-size:12px}

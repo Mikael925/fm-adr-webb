@@ -334,10 +334,10 @@ function viewRakna() {
   h += r.items.map(i => {
     const idx = i.idx, e = i.e;
     const pc = i.kgpc > 0;
-    return `<div class="card"><div class="row"><div class="grow"><b>${esc(i.name || nameOf(e))}</b><div class="muted">UN ${esc(e.un)} · ${esc(variant(e))} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} × ${factor(catOf(e))}</div></div><button class="small" data-act="del" data-i="${idx}">✕</button></div>
+    return `<div class="card item"><div class="row"><div class="grow"><b>${esc(i.name || nameOf(e))}</b><div class="muted">UN ${esc(e.un)} · ${esc(variant(e))} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} × ${factor(catOf(e))}</div></div><button class="small" data-act="del" data-i="${idx}">✕</button></div>
     ${pc ? `<div class="qty"><button data-act="pcs" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" data-act="setpcs" data-i="${idx}" value="${fmt(i.pcs || 0)}"><button data-act="pcs" data-i="${idx}" data-d="1">+</button><span class="muted">st × ${fmt(i.kgpc)} kg</span></div>` : ''}
     <div class="qty"><button data-act="qty" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" data-act="setqty" data-i="${idx}" value="${fmt(i.qty)}"><button data-act="qty" data-i="${idx}" data-d="1">+</button><span class="muted" style="min-width:90px">${esc(unitFor(e))}</span></div>
-    <div class="muted" style="margin-top:4px">Poäng: ${fmt(i.qty)} × ${factor(catOf(e))} = <b>${fmt(i.qty * factor(catOf(e)))}</b></div></div>`;
+    <div class="src">Poäng: ${fmt(i.qty)} × ${factor(catOf(e))} = <b>${fmt(i.qty * factor(catOf(e)))}</b></div></div>`;
   }).join('');
   h += `<h2>Lägg till artikel</h2><input type="search" id="addq" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
