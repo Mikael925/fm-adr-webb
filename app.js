@@ -321,10 +321,15 @@ function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
   let h = `<h1>Räkna<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
-  h += `<div class="row muted" style="margin:-4px 0 8px"><span class="grow">${S.mode === 'MIL' ? 'Militär' : 'Civil'} · ${esc(r.name)}</span><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b>${r.warn.some(w => /FÖRBJUDET/.test(w.t)) ? ' <b class="no">⚠</b>' : ''}</div>`;
-  h += `<input type="search" id="addq" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
+  h += seg('mode', [['MIL', 'Militär (SäkI 13)'], ['CIV', 'Civil (ADR-S)']], S.mode);
+  h += seg('level', (S.mode === 'MIL' ? [['SPECIAL', 'Speciell']] : []).concat([['VALUE', S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6'], ['FULL', 'ADR fullt']]), r.level);
+  h += `<label class="chk"><input type="checkbox" data-act="tank" ${S.tank ? 'checked' : ''}> Tank eller IBC</label>
+  <label class="chk"><input type="checkbox" data-act="heavy" ${S.heavy ? 'checked' : ''}> Fordon över 7,5 ton</label>`;
+  h += `<div class="card"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
+  ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
+  <div class="${r.over ? 'no' : ''}">${esc(r.reason)}</div>${src(r.src)}</div>`;
   h += `<h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>`;
-  if (!r.items.length) h += `<div class="card muted">Ingen last. Sök ovan och lägg till artikel.</div>`;
+  if (!r.items.length) h += `<div class="card muted">Ingen last. Sök och lägg till artikel nedan.</div>`;
   h += r.items.map(i => {
     const idx = i.idx, e = i.e;
     const pc = i.kgpc > 0;
@@ -333,20 +338,13 @@ function viewRakna() {
     <div class="qty"><button data-act="qty" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" data-act="setqty" data-i="${idx}" value="${fmt(i.qty)}"><button data-act="qty" data-i="${idx}" data-d="1">+</button><span class="muted" style="min-width:90px">${esc(unitFor(e))}</span></div>
     <div class="muted" style="margin-top:4px">Poäng: ${fmt(i.qty)} × ${factor(catOf(e))} = <b>${fmt(i.qty * factor(catOf(e)))}</b></div></div>`;
   }).join('');
-  h += `<h2>Regler och resultat</h2>`;
-  h += seg('mode', [['MIL', 'Militär (SäkI 13)'], ['CIV', 'Civil (ADR-S)']], S.mode);
-  h += seg('level', (S.mode === 'MIL' ? [['SPECIAL', 'Speciell']] : []).concat([['VALUE', S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6'], ['FULL', 'ADR fullt']]), r.level);
-  h += `<label class="chk"><input type="checkbox" data-act="tank" ${S.tank ? 'checked' : ''}> Tank eller IBC</label>
-  <label class="chk"><input type="checkbox" data-act="heavy" ${S.heavy ? 'checked' : ''}> Fordon över 7,5 ton</label>`;
-  h += `<div class="card"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
-  ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
-  <div class="${r.over ? 'no' : ''}">${esc(r.reason)}</div>${src(r.src)}</div>`;
-  if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
-  h += exCard(r);
+  h += `<h2>Lägg till artikel</h2><input type="search" id="addq" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
   <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st). Filen stannar i telefonen. Den skickas inte till internet.</div>
   <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
   if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
+  h += exCard(r);
+  if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
   return h;
 }
 function addResults() {
