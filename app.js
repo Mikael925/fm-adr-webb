@@ -317,6 +317,7 @@ function viewInfo() {
 
 function seg(name, opts, cur) { return `<div class="seg">${opts.map(([v, t]) => `<button data-act="${name}" data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
 
+const stepNav = (back, next) => `<div class="stepnav">${back ? `<button data-act="${back[0]}" ${back[2] || ''}>‹ Bakåt<small>${back[1]}</small></button>` : '<span></span>'}${next ? `<button data-act="${next[0]}" ${next[2] || ''}>Nästa ›<small>${next[1]}</small></button>` : '<span></span>'}</div>`;
 function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
@@ -345,6 +346,7 @@ function viewRakna() {
   if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
   h += exCard(r);
   if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
+  h += stepNav(null, ['go3', 'Sammanfattning']);
   return h;
 }
 function addResults() {
@@ -372,6 +374,7 @@ function viewSummary() {
   h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>`;
   if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
+  h += stepNav(['go2', 'Räkna'], ['dg', 'Godsdeklaration', r.items.length ? '' : 'disabled']);
   return h;
 }
 
@@ -598,7 +601,7 @@ function dgSheet(lang = S.dgLang || 'sv') {
   ${inp('signer', 'Den intygandes namn och funktion (ruta 22)')}
   ${['s22', 's21'].map(k => `<div class="row" style="margin-top:8px"><b class="grow">${k === 's22' ? 'Avsändare' : 'Förare'}</b><button class="small" data-act="sigclr" data-k="${k}">Rensa</button></div><canvas id="sig_${k}" width="600" height="200" class="sig"></canvas>`).join('')}
   <h2>Förhandsvisning</h2><div class="muted">Formulär enligt ADR-S 5.4.5 (UN/ECE, används i hela EU).</div><div id="dgprev" class="card" style="padding:6px;background:#fff"></div>
-  <button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
+  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
   dgPreview(); sigPad('sig_s22', 's22'); sigPad('sig_s21', 's21');
 }
 
@@ -657,6 +660,7 @@ document.addEventListener('click', ev => {
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
     case 'close': closeSheet(); break;
+    case 'go2': case 'go3': closeSheet(); S.tab = b.dataset.act === 'go2' ? 2 : 3; save(); render(); window.scrollTo(0, 0); break;
     case 'upd': if (confirm('Uppdatera till senaste versionen?\n\nKräver internet.\n\nVARNING: Sparade data kan försvinna (mallar, last, egen lista). Spara viktiga mallar på annat sätt först.')) updateApp(); break;
     case 'dg': dgSheet(); break;
     case 'dglang': dgSheet(b.dataset.v); break;
