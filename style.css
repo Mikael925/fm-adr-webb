@@ -57,3 +57,7 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 .ctl .row2{display:flex;gap:6px}.ctl .row2 button{flex:1;background:var(--s2);color:var(--m)}.ctl .row2 button.on{background:var(--btn);color:#fff;border-color:#fff}
 .menu-it.lv{display:flex;flex-direction:column;align-items:flex-start;text-align:left;height:auto;padding:10px 14px}.menu-it.lv small{color:var(--m);font-size:12px;font-weight:400}
 .nod{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.nod button{min-height:40px;height:auto;padding:8px 10px;font-size:14px;text-align:left;background:var(--s2);color:var(--t)}
+/* Stora knappar för handskar: minst 48 px */
+.small,.info-btn,.nod button,.ctl button,.card.item .row button.small,.card.item .qty button,.card.item .qty input{min-height:48px}
+.ctl button,.card.item .qty button,.card.item .qty input{height:48px}.card.item .row button.small,.card.item .qty button,.info-btn{min-width:48px}details.sub summary{padding:14px 10px}
+.card.item .qty input{flex:1 1 84px;min-width:76px}.card.item .qty .muted{min-width:0!important;flex:1 1 60px}

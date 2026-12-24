@@ -1,9 +1,14 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.9.2';
+const VERSION = '0.9.3';
+// Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
+const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString().replace('.', ',');
+// Visar upp till 4 decimaler. Ett värde över 0 visas aldrig som 0.
+const dec = v => { v = Number(v) || 0; const n = v !== 0 && Math.abs(v) < 0.001 ? 7 : 4; return v.toFixed(n).replace(/\.?0+$/, '') || '0'; };
+const fmt = v => dec(v).replace('.', ',');
+const clean = v => Math.round(v * 1e7) / 1e7; // tar bort räknebrus, t.ex. 0,1 + 0,2
 const num = s => parseFloat(String(s).replace(',', '.')) || 0;
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('fmadr.' + k)) ?? d; } catch (e) { return d; } },
@@ -25,8 +30,11 @@ const save = () => { store.set('items', S.items); store.set('mode', S.mode); sto
 const byId = id => DB.byId.get(id);
 const nameOf = e => DB.names[e.un] || e.sv;
 const labelsOf = e => (e.lab || '').split(/[ +]+/).map(x => x.trim()).filter(Boolean);
-const variant = e => [`Klass ${e.c}`, e.cl && e.cl !== e.c ? e.cl : null, e.pg ? `FG ${e.pg}` : null].filter(Boolean).join(' · ');
-const catOf = e => (e.cat === undefined || e.cat === null || e.cat === '') ? -1 : Number(e.cat);
+const forbidden = e => /FÖRBJUDEN/.test(e.pg || '');
+const variant = e => [`Klass ${e.c}`, e.cl && e.cl !== e.c ? e.cl : null, forbidden(e) ? 'TRANSPORT FÖRBJUDEN' : e.pg ? `FG ${e.pg}` : null].filter(Boolean).join(' · ');
+// SäkI 13 mom 44 och tabell 2:9: UN 2810 och 2927 är kategori 0 i Försvarsmakten.
+const MIL0 = ['2810', '2927'];
+const catOf = e => S.mode === 'MIL' && MIL0.includes(e.un) ? 0 : (e.cat === undefined || e.cat === null || e.cat === '') ? -1 : Number(e.cat);
 
 function searchAdr(q, limit = 30) {
   q = q.trim().toLowerCase();
@@ -54,30 +62,54 @@ function searchInfo(q) {
   }));
   return out.sort((a, b) => b.sc - a.sc).slice(0, 6);
 }
-// Hitta ADR-rad för egen artikel (UN + klassificering).
+// Rader i tabell A för egen artikel. sure = exakt en möjlig rad. Annars väljer användaren.
 function adrFor(a) {
   const rows = DB.rows.filter(e => e.un === a.un);
-  return rows.find(e => (e.cl || e.c) === a.cl) || rows[0];
+  // UN 0190 (prov) har ingen klass i tabell A. Klassen kommer från artikeln.
+  if (rows.length === 1 && rows[0].c === '1' && !rows[0].cl && /^1\.[1-6][A-S]$/.test(a.cl)) return { rows, sure: rows[0], cl: a.cl };
+  const hit = rows.filter(e => (e.cl || e.c) === a.cl);
+  const same = hit.length && hit.every(e => e.lab === hit[0].lab && e.cat === hit[0].cat && e.tun === hit[0].tun && e.pg === hit[0].pg);
+  return { rows: hit.length ? hit : rows, sure: same ? hit[0] : null, mismatch: rows.length > 0 && !hit.length };
+}
+// Artikelns rad. Klass från artikeln används bara när tabell A saknar klass (UN 0190).
+function entryOf(i) {
+  const e = byId(i.id);
+  return e && i.cl && !e.cl ? { ...e, cl: i.cl, lab: /^1\.[456]/.test(i.cl) ? i.cl.slice(0, 3) : '1' } : e;
 }
 
 // ---------- Beräkning (samma regler som Android-appen) ----------
 const factor = c => ({ 1: 50, 2: 3, 3: 1 }[c] || 0);
+// ADR-S 1.1.3.6.4: dessa ämnen i kategori 1 räknas × 20. SäkI 13 tabell 2:9 har × 50, därför bara Civil.
+const X20 = ['0081', '0082', '0084', '0241', '0331', '0332', '0482', '1005', '1017'];
+const facOf = e => S.mode === 'CIV' && catOf(e) === 1 && X20.includes(e.un) ? 20 : factor(catOf(e));
+const ptsOf = i => clean(i.qty * facOf(i.e));
+// Summa per transportkategori och faktor: [kategori, faktor, mängd]
+function catSums(items) {
+  const m = new Map();
+  items.forEach(i => { const c = catOf(i.e), f = facOf(i.e), k = c + '|' + f; if (c > 0) m.set(k, [c, f, clean((m.get(k) || [0, 0, 0])[2] + i.qty)]); });
+  return [...m.values()].filter(x => x[2]).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+}
 const unitFor = e => e.c === '1' ? 'kg nettoexplosiv' : e.c === '2' ? 'liter (kärlvolym) / kg' : e.c === '3' ? 'liter' : 'kg eller liter';
 function calc() {
-  const items = S.items.map((i, idx) => ({ ...i, idx, e: byId(i.id) })).filter(i => i.e);
+  const items = S.items.map((i, idx) => ({ ...i, idx, e: entryOf(i) })).filter(i => i.e);
   const mil = S.mode === 'MIL';
-  const points = items.reduce((a, i) => a + i.qty * factor(catOf(i.e)), 0);
+  const points = clean(items.reduce((a, i) => a + ptsOf(i), 0));
   const hasCat0 = items.some(i => catOf(i.e) <= 0);
   const level = S.level === 'FULL' ? 'FULL' : (mil && S.level === 'SPECIAL' ? 'SPECIAL' : 'VALUE');
   const tank = S.tank || ['tank', 'tankc'].includes(S.veh);
-  const over = level !== 'FULL' && (hasCat0 || tank || points > 1000);
+  const lvlOver = level !== 'FULL' && (hasCat0 || tank || points > 1000);
+  const forb = items.filter(i => forbidden(i.e)), noQty = items.filter(i => !(i.qty > 0));
+  const unq = a => [...new Set(a.map(i => 'UN ' + i.e.un))].join(', ');
+  const over = lvlOver || forb.length > 0 || noQty.length > 0;
   const name = level === 'SPECIAL' ? 'Speciell tillämpning' : level === 'VALUE' ? (mil ? 'Värdeberäknad mängd' : 'Undantag 1.1.3.6') : 'ADR fullt ut';
   const src = level === 'SPECIAL' ? 'SäkI 13 mom 41–43' : level === 'VALUE' ? (mil ? 'SäkI 13 mom 44' : 'ADR-S 1.1.3.6') : (mil ? 'SäkI 13 mom 44–45' : 'ADR-S 1.1.3.6');
-  const reason = level === 'FULL' ? 'Du valde ADR fullt ut. Ingen gräns för mängden. Alla krav i ADR gäller.'
+  const reason = forb.length ? `${unq(forb)} får inte transporteras. Ta bort det från lasten.`
+    : noQty.length ? `Mängd saknas för ${unq(noQty)}. Skriv mängden. Värdet är inte klart.`
+    : level === 'FULL' ? 'Du valde ADR fullt ut. Ingen gräns för mängden. Alla krav i ADR gäller.'
     : hasCat0 ? `Lasten har ett ämne i transportkategori 0. Det får inte köras som ${name}. Ta bort det eller välj ADR fullt.`
-    : tank ? `Tank eller IBC: ${name} gäller inte. Välj ADR fullt.`
+    : tank ? `Tank eller fordonsburen tankutrustning (IBC): ${name} gäller inte. Välj ADR fullt.`
     : points > 1000 ? `Värdet ${fmt(points)} är över 1000. Du får inte lasta mer än 1000 med ${name}. Minska lasten eller välj ADR fullt.`
-    : level === 'SPECIAL' ? `Speciell tillämpning (A, B eller C). Värdet ${fmt(points)} är högst 1000.`
+    : level === 'SPECIAL' ? `Värdet ${fmt(points)} är högst 1000. Gränsen 1000 gäller Speciell tillämpning A. B har ingen värdegräns. C: högst 60 liter bränsle i dunkar.`
     : `Värdet ${fmt(points)} är högst 1000. ${name} gäller.`;
   const req = [], warn = [];
   const R = (t, s) => req.push({ t, s }), W = (t, s) => warn.push({ t, s });
@@ -85,7 +117,9 @@ function calc() {
   if (level !== 'FULL') {
     R('Minst 1 brandsläckare, 2 kg pulver, med plomb och kontrolldatum.', mil ? 'SäkI 13 mom 40' : 'ADR-S 1.1.3.6.2, 8.1.4.2');
     R('Inga orange skyltar på fordonet.', mil ? 'SäkI 13 mom 44' : 'ADR-S 1.1.3.6.2');
-    R('Föraren: minst utbildning för värdeberäknad mängd.', mil ? 'SäkI 13 mom 17' : 'ADR-S 1.3');
+    R('Föraren: minst utbildning för värdeberäknad mängd.' + (mil ? ' Ta med bevis: förarbevis med "FM FG 1000" eller utbildningsintyg.' : ''), mil ? 'SäkI 13 mom 17, 19, 44' : 'ADR-S 1.3');
+    if (mil) R('Skriftliga instruktioner i kontrollboken. Läs dem före transport.', level === 'SPECIAL' ? 'SäkI 13 mom 41' : 'SäkI 13 mom 44, tabell 2:10');
+    if (mil && level === 'VALUE' && items.some(i => i.e.c === '1')) R('Övervaka uppställt fordon med ammunition.', 'SäkI 13 mom 44, H SÄK VapAm');
   } else {
     R('Orange skylt fram och bak (reflekterande).', mil ? 'SäkI 13 mom 43' : 'ADR-S 5.3.2');
     R(S.heavy ? 'Brandsläckare: totalt 12 kg pulver, minst en på 6 kg.' : 'Brandsläckare efter fordonets vikt: ≤3,5 t 4 kg, 3,5–7,5 t 8 kg (minst en 2 kg resp. 6 kg).', mil ? 'SäkI 13 mom 40' : 'ADR-S 8.1.4');
@@ -94,7 +128,7 @@ function calc() {
     R('Föraren: ADR-intyg' + (mil ? ' + militär utbildning.' : '.'), mil ? 'SäkI 13 mom 22' : 'ADR-S 8.2');
   }
   const c1 = class1Div(items);
-  const placards = level === 'FULL' ? [...(c1 ? [c1.div + c1.grp] : []), ...new Set(items.flatMap(i => labelsOf(i.e)).filter(l => l[0] === '7'))] : [];
+  const placards = level === 'FULL' ? [...(c1 && !(c1.div === '1.4' && c1.grp === 'S') ? [c1.div + c1.grp] : []), ...new Set(items.flatMap(i => labelsOf(i.e)).filter(l => l[0] === '7'))] : [];
   if (placards.length) R(`Storetiketter (${placards.join(', ')}) på båda sidor och bak.`, 'ADR-S 5.3.1.1.2, 5.3.1.5');
   if (c1 && c1.mixed) W(`Klass 1 med olika underklasser (${c1.divs.join(', ')}). Hela lasten räknas och märks som ${c1.div}${c1.grp}.${c1.rule15 ? ' Regel: 1.5D tillsammans med 1.2 räknas som 1.1.' : ' Farligaste underklassen gäller (1.1, 1.5, 1.2, 1.3, 1.6, 1.4).'}`, 'ADR-S 5.3.1.1.2, 7.5.5.2.2');
   const expl = items.filter(i => i.e.c === '1');
@@ -104,11 +138,16 @@ function calc() {
   else if (exr && exr.iiiOnly) W(`${fmt(exr.kg)} kg explosivämne (${exr.key}): fordonet måste vara EX/III.`, 'ADR-S 7.5.5.2.1');
   if (expl.length) W('Klass 1: kontrollera transportskydd för ammunition.', 'H SÄK VapAm kap 5');
   if (items.some(i => catOf(i.e) < 0)) W('En artikel saknar transportkategori. Kontrollera i ADR-S tabell A.', 'ADR-S 3.2');
-  if (over) warn.unshift({ t: `Lasten får inte köras som ${name}. Minska lasten eller välj ADR fullt.`, s: src });
-  if (tank) W('Tank / IBC: värdeberäknad mängd gäller inte.', 'SäkI 13 mom 44');
+  if (level !== 'FULL' && S.mode === 'MIL' && items.some(i => MIL0.includes(i.e.un))) W('UN 2810 och UN 2927 får inte köras som värdeberäknad mängd i Försvarsmakten. Fråga säkerhetsrådgivare.', 'SäkI 13 mom 44, tabell 2:9');
+  if (items.some(i => i.e.c === '1' && !i.e.cl)) W('Klass saknas för UN 0190. Samlastning och storetiketter kontrolleras inte. Kontrollera klassen.', 'ADR-S 2.2.1');
+  items.filter(i => i.acl).forEach(i => W(`${i.name}: listan anger ${i.acl}, men du valde ${i.e.cl || 'klass ' + i.e.c} (UN ${i.e.un}). Kontrollera märkningen på kollit.`, 'ADR-S tabell A'));
+  if (noQty.length) warn.unshift({ t: `Mängd saknas för ${unq(noQty)}.`, s: 'ADR-S 1.1.3.6.3, 5.4.1.1.1' });
+  if (forb.length) warn.unshift({ t: `FÖRBJUDET: ${unq(forb)} får inte transporteras.`, s: 'ADR-S tabell A' });
+  if (lvlOver) warn.unshift({ t: `Lasten får inte köras som ${name}. Minska lasten eller välj ADR fullt.`, s: src });
+  if (tank) W('Tank / fordonsburen tankutrustning (IBC): värdeberäknad mängd gäller inte.', 'SäkI 13 mom 44');
   const tun = level === 'FULL' ? [...new Set(items.map(i => i.e.tun).filter(Boolean))] : [];
   if (tun.length) W(`Tunnelkoder i lasten: ${tun.join(', ')}. Kontrollera tunnlar på vägen.`, 'ADR-S 8.6');
-  return { items, points, level, name, src, reason, req, warn, placards, over, c1, labels: [...new Set(items.flatMap(i => labelsOf(i.e)))] };
+  return { items, points, level, name, src, reason, req, warn, placards, over, stop: forb.length ? 'Lasten har gods som är förbjudet att transportera.' : noQty.length ? 'Mängd saknas. Skriv mängden i Räkna.' : '', c1, labels: [...new Set(items.flatMap(i => labelsOf(i.e)))] };
 }
 
 // Klass 1, flera underklasser: farligaste gäller. 1.5D + 1.2 = 1.1 (ADR-S 5.3.1.1.2, 7.5.5.2.2).
@@ -153,6 +192,7 @@ function mixCheck(items) {
     if (ka.x) {
       if (['2990', '3072'].includes(B.e.un)) continue;
       if (ka.div === '1.4') {
+        if (['4.1+1', '5.2+1'].includes(kb.p)) { add(true, `${nm(A)} och ${nm(B)}: klass 1.4 får inte lastas med etikett ${kb.p}.`, 'ADR-S 7.5.2.1'); continue; }
         if (ka.g === 'S' || (A.e.un === '0503' && B.e.un === '3268')) continue;
         add(true, `${nm(A)} och ${nm(B)}: klass 1.4 (inte grupp S) får inte lastas med etikett ${kb.p}.`, 'ADR-S 7.5.2.1 a)');
       } else if (ka.p === '1' && kb.p === '5.1' && NITRATES.includes(B.e.un) && /^BLANDSPRÄNGÄMNE/.test(A.e.sv || '') && A.e.un !== '0083') {
@@ -175,7 +215,7 @@ function exCheck(r) {
   const ex = r.items.filter(i => i.e.c === '1' && /^1\.[1-6]/.test(i.e.cl || ''));
   if (!ex.length) return null;
   const notS = ex.filter(i => !i.e.cl.endsWith('S'));
-  const kg = notS.reduce((a, i) => a + i.qty, 0);
+  const kg = clean(notS.reduce((a, i) => a + i.qty, 0));
   if (!notS.length) return { kg: 0, key: '1.4S', ii: Infinity, iii: Infinity, need: 'Bara 1.4S: ingen gräns för mängden.' };
   const c1 = class1Div(notS.map(i => i));
   const key = c1.div === '1.1' && notS.some(i => i.e.cl === '1.1A') ? '1.1A' : c1.div;
@@ -272,7 +312,7 @@ function labelMeaning(c) {
 const BOOKS = [
   ['SäkI Tp farligt gods 13', 'R Tp FG 2013, Försvarsmakten, M7739-351110', 'https://www.forsvarsmakten.se/globalassets/02-om-forsvarsmakten/myndighetsinformation/dokument/reglementen/r-tp-fg-2013.pdf'],
   ['H SÄK Vapen och Ammunition', 'Försvarsmakten, 2007 utg 2 (arkivkopia)', 'https://web.archive.org/web/2020id_/https://www.forsvarsmakten.se/siteassets/2-om-forsvarsmakten/dokument/handbocker/h-sak-vapam-2007.pdf'],
-  ['IFTEX del 1', 'Försvarsmakten, 2011', 'https://www.forsvarsmakten.se/globalassets/2-om-forsvarsmakten/dokument/handbocker/h-iftex-del-1-2011.pdf'],
+  ['IFTEX del 1', 'Försvarsmakten, 2011', 'https://www.forsvarsmakten.se/globalassets/02-om-forsvarsmakten/myndighetsinformation/dokument/handbocker/h-iftex-del-1-2011.pdf'],
   ['ADR-S (MSBFS 2024:10)', 'MCF (f.d. MSB), gäller från 2025-01-01', 'https://www.mcf.se/sv/regler/gallande-regler/msbfs-202410/'],
   ['SFS 2006:311', 'Förordning om transport av farligt gods, Riksdagen', 'https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2006311-om-transport-av-farligt-gods_sfs-2006-311/'],
 ];
@@ -316,7 +356,7 @@ const NOD = [
 function viewSearch() {
   const q = S.q;
   let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
-  <input type="search" id="q" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
+  <input type="search" id="q" aria-label="Sök" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Vid nödläge</b><div class="nod">${NOD.map((n, i) => `<button data-act="nod" data-i="${i}">${n[0]} ${n[1]}</button>`).join('')}</div></div>
     <details><summary>💡 Tips</summary><div>
@@ -333,13 +373,14 @@ function viewSearch() {
     if (adr.length) h += `<h2>Tabell A</h2>` + adr.map(e => adrHit(e, 'add')).join('') + src(DB.edition);
     if (!info.length && !ow.length && !adr.length) h += `<div class="card">Ingen träff. Prova ett annat ord eller UN-nummer.</div>`;
   }
+  if (expired()) h = `<div class="card"><b class="no">${esc(DB.rules)} gäller inte längre (slut ${esc(DB.validTo)}). Använd inte poäng och data i appen.</b></div>` + h;
   return h;
 }
 
 function infoBody() {
   return `<details class="grp"><summary>📘 ADR-info</summary><div>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('') + `</div></details>`
     + `<details class="grp"><summary>📚 Böcker</summary><div><p class="muted">Officiella källor. Öppnas på internet.</p>` + BOOKS.map(b => `<a class="hit btn" href="${b[2]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(b[0])}</b><br><span class="muted">${esc(b[1])}</span></a>`).join('') + `</div></details>`
-    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
+    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}<br><b class="${expired() ? 'no' : ''}">${esc(expired() ? `${DB.rules} gäller inte längre. Använd inte poäng och data i appen.` : `${DB.rules}${DB.validTo ? ` får användas till och med ${DB.validTo}` : ''}. ${DB.validNote || ''}`)}</b><br><br>Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
 }
 
 function seg(name, opts, cur) { return `<div class="seg">${opts.map(([v, t]) => `<button data-act="${name}" data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
@@ -352,7 +393,7 @@ function viewRakna() {
   const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
   h += `<div class="ctl"><div class="seg sm"><button data-act="mode" data-v="MIL" class="${S.mode === 'MIL' ? 'on' : ''}">Militär</button><button data-act="mode" data-v="CIV" class="${S.mode === 'CIV' ? 'on' : ''}">Civil</button></div>
   <button class="dd" data-act="lvlsheet"><span class="muted">Nivå:</span> <b>${LV[r.level]}</b><span class="sp"></span>▾</button>
-  <div class="row2"><button data-act="tgltank" class="${S.tank ? 'on' : ''}">${S.tank ? '☑' : '☐'} Tank/IBC</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '☑' : '☐'} Fordon &gt;7,5 t</button></div></div>`;
+  <div class="row2"><button data-act="tgltank" class="${S.tank ? 'on' : ''}">${S.tank ? '☑' : '☐'} Tank</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '☑' : '☐'} Fordon &gt;7,5 t</button></div></div>`;
   h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
@@ -361,12 +402,12 @@ function viewRakna() {
   h += r.items.map(i => {
     const idx = i.idx, e = i.e;
     const pc = i.kgpc > 0;
-    return `<div class="card item"><div class="row"><div class="grow"><b>${esc(i.name || nameOf(e))}</b><div class="muted">UN ${esc(e.un)} · ${esc(variant(e))} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} × ${factor(catOf(e))}</div></div><button class="small" data-act="del" data-i="${idx}">✕</button></div>
-    ${pc ? `<div class="qty"><button data-act="pcs" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" data-act="setpcs" data-i="${idx}" value="${fmt(i.pcs || 0)}"><button data-act="pcs" data-i="${idx}" data-d="1">+</button><span class="muted">st × ${fmt(i.kgpc)} kg</span></div>` : ''}
-    <div class="qty"><button data-act="qty" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" data-act="setqty" data-i="${idx}" value="${fmt(i.qty)}"><button data-act="qty" data-i="${idx}" data-d="1">+</button><span class="muted" style="min-width:90px">${esc(unitFor(e))}</span></div>
-    <div class="src">Poäng: ${fmt(i.qty)} × ${factor(catOf(e))} = <b>${fmt(i.qty * factor(catOf(e)))}</b></div></div>`;
+    return `<div class="card item"><div class="row"><div class="grow"><b>${esc(i.name || nameOf(e))}</b><div class="muted">UN ${esc(e.un)} · ${esc(variant(e))} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} × ${facOf(e)}</div></div><button class="small" data-act="del" data-i="${idx}" aria-label="Ta bort">✕</button></div>
+    ${pc ? `<div class="qty"><button data-act="pcs" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" step="any" aria-label="Antal stycken" data-act="setpcs" data-i="${idx}" value="${i.pcs > 0 ? dec(i.pcs) : ''}"><button data-act="pcs" data-i="${idx}" data-d="1">+</button><span class="muted">st × ${fmt(i.kgpc)} kg</span></div>` : ''}
+    <div class="qty"><button data-act="qty" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" step="any" placeholder="Skriv" aria-label="Mängd" data-act="setqty" data-i="${idx}" value="${i.qty > 0 ? dec(i.qty) : ''}"><button data-act="qty" data-i="${idx}" data-d="1">+</button><span class="muted" style="min-width:90px">${esc(unitFor(e))}</span></div>
+    <div class="src">${i.qty > 0 ? `Poäng: ${fmt(i.qty)} × ${facOf(e)} = <b>${fmt(ptsOf(i))}</b>` : '<b class="no">Mängd saknas. Skriv mängden.</b>'}</div></div>`;
   }).join('');
-  h += `<h2>Lägg till artikel</h2><input type="search" id="addq" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
+  h += `<h2>Lägg till artikel</h2><input type="search" id="addq" aria-label="Sök artikel" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
   <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st). Filen stannar i telefonen. Den skickas inte till internet.</div>
   <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
@@ -394,7 +435,7 @@ function viewSummary() {
   <div style="margin-top:6px">Etiketter på kolli:</div>${r.labels.map(l => `<div class="row">${labHtml(l)}<span>${esc(l)} – ${esc(labelMeaning(l))}</span></div>`).join('') || '<div class="muted">–</div>'}${src('ADR-S 5.2.2')}</div>`;
   h += exCard(r);
   if (r.warn.length) h += `<div class="card"><b class="no">Varningar</b>${r.warn.map(w => `<div>• ${esc(w.t)}</div>${src(w.s)}`).join('')}</div>`;
-  h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(i.qty * factor(catOf(i.e)))} p</span></div>`).join('') || '<span class="muted">–</span>'}
+  h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${fmt(i.qty)} ${esc(unitFor(i.e))} · ${fmt(ptsOf(i))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
   h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>`;
@@ -423,7 +464,7 @@ function dgDoc(lang) {
   const L = (x, o = {}) => out.push({ t: x, ...o });
   L(t.title, { size: 18, bold: true }); L(t.sub, { size: 10 }); L('');
   L(`${t.from}: ${d.from || '…'}`, { bold: true }); L(`${t.to}: ${d.to || '…'}`, { bold: true });
-  L(`${t.date}: ${new Date().toISOString().slice(0, 10)}     ${t.veh}: ${d.veh || '…'}`); L('');
+  L(`${t.date}: ${today()}     ${t.veh}: ${d.veh || '…'}`); L('');
   L(t.goods, { size: 13, bold: true });
   r.items.forEach((i, n) => {
     L(`${n + 1}. ${dgLine(i.e, lang)}`, { bold: true });
@@ -432,11 +473,11 @@ function dgDoc(lang) {
     L(`    ${[pk, q].filter(Boolean).join('   ·   ')}${i.name && i.name !== nameOf(i.e) ? '   ·   ' + i.name : ''}`);
   });
   const ex = r.items.filter(i => i.e.c === '1');
-  if (ex.length) { L(''); [...new Set(ex.map(i => i.e.un))].forEach(un => L(`${t.nex} UN ${un}: ${fmt(ex.filter(i => i.e.un === un).reduce((a, i) => a + i.qty, 0))} kg`)); L(`${t.tot1}: ${fmt(ex.reduce((a, i) => a + i.qty, 0))} kg`, { bold: true }); }
+  if (ex.length) { L(''); [...new Set(ex.map(i => i.e.un))].forEach(un => L(`${t.nex} UN ${un}: ${fmt(ex.filter(i => i.e.un === un).reduce((a, i) => clean(a + i.qty), 0))} kg`)); L(`${t.tot1}: ${fmt(ex.reduce((a, i) => clean(a + i.qty), 0))} kg`, { bold: true }); }
   L('');
   L(`${t.lvl}: ${lang === 'en' ? LVL_EN[r.name] || r.name : r.name + (S.mode === 'MIL' && r.level !== 'FULL' ? ' (SäkI Tp FG 13)' : '')}`, { bold: true });
   if (r.level !== 'FULL') {
-    [1, 2, 3, 4].forEach(c => { const q = r.items.filter(i => catOf(i.e) === c).reduce((a, i) => a + i.qty, 0); if (q) L(`${t.cat} ${c}: ${fmt(q)} × ${factor(c)} = ${fmt(q * factor(c))}`); });
+    catSums(r.items).forEach(([c, f, q]) => L(`${t.cat} ${c}: ${fmt(q)} × ${f} = ${fmt(clean(q * f))}`));
     L(`${t.val}: ${fmt(r.points)}`, { bold: true });
   }
   if (lang === 'en' && !(DB.en && r.items.every(i => DB.en[i.e.id]))) { L(''); L(t.nolang, { size: 9 }); }
@@ -474,7 +515,14 @@ function pdfBytes(lines) {
   for (const l of lines) { const size = l.size || 11; for (const part of wrapW(l.t || ' ', size, 495, l.bold)) { if (y < M + size) { pages.push([]); y = H - M; } pages[pages.length - 1].push({ x: M, y, size, bold: l.bold, t: part }); y -= size * 1.45; } }
   return pdfWrite(pages);
 }
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+// Underskriften gäller bara den last och de uppgifter som fanns när den skrevs.
+const sigKey = () => JSON.stringify([S.items.map(i => [i.id, i.cl, i.qty, i.name, i.pk, i.pkd]), S.mode, S.level, S.veh, S.tank, Object.entries(store.get('dg', {})).filter(x => x[1]).sort()]);
+function sigs() {
+  const a = store.get('dgsig', {});
+  if ((a.s21 || a.s22) && a.key !== sigKey()) { store.set('dgsig', {}); return {}; }
+  return a;
+}
 // Godsdeklaration: layout enligt ADR-S 5.4.5 (formulär för multimodal transport av farligt gods, UN/ECE)
 const MF = {
   sv: { h: 'FORMULÄR FÖR MULTIMODAL TRANSPORT AV FARLIGT GODS', cont: 'Fortsättning', f1: '1. Avsändare', f2: '2. Godsdeklarationsnummer', f3: (a, b) => `3. Sida ${a} av ${b} sidor`, f4: '4. Transportörens referensnummer', f5: '5. Speditörens referensnummer', f6: '6. Mottagare', f7: '7. Transportör (ifylles av transportören)',
@@ -497,7 +545,7 @@ const MF = {
     nex: 'net explosive mass', tot1: 'Total net explosive mass, Class 1', cat: 'Transport category', val: 'Calculated value (ADR 1.1.3.6.4)', lvl: 'Carriage under', road: 'Not applicable (road)' },
 };
 function dgForm(lang) {
-  const r = calc(), t = MF[lang], d = store.get('dg', {}), pages = [], sig = store.get('dgsig', {});
+  const r = calc(), t = MF[lang], d = store.get('dg', {}), pages = [], sig = sigs();
   const drawSig = (st, x, y, w, h) => (st || []).forEach(line => { for (let k = 1; k < line.length; k++) P.push({ l: [x + line[k - 1][0] * w, y + (1 - line[k - 1][1]) * h, x + line[k][0] * w, y + (1 - line[k][1]) * h], w: 1.1 }); });
   const X = 30, W = 535, TOP = 812, BOT = 30;
   let P;
@@ -511,12 +559,12 @@ function dgForm(lang) {
     const lab = e.c === '1' ? e.cl + l.filter(x => !['1', '1.4', '1.5', '1.6'].includes(x)).map(x => ` (${x})`).join('') : (l.length ? l[0] + (l.length > 1 ? ' (' + l.slice(1).join(', ') + ')' : '') : e.c);
     const pg = /^I{1,3}$/.test(e.pg) ? ', ' + (lang === 'en' ? 'PG ' : 'FG ') + e.pg : '';
     const desc = `${i.pk ? fmt(i.pk) + ' ' + (i.pkd || (lang === 'en' ? 'packages' : 'kollin')) + ', ' : ''}UN ${e.un} ${en || e.sv}, ${lab}${pg}, ${e.tun ? '(' + e.tun + ')' : '(-)'}`;
-    const net = e.c === '1' ? `${fmt(i.qty)} kg ${t.nex}` : `${fmt(i.qty)} ${e.c === '3' ? 'l' : 'kg'}`;
+    const net = !(i.qty > 0) ? '…' : e.c === '1' ? `${fmt(i.qty)} kg ${t.nex}` : `${fmt(i.qty)} ${e.c === '3' ? 'l' : 'kg'}`;
     return { mark: i.name && i.name !== nameOf(e) && i.name !== e.sv ? i.name : '', desc, net, gross: i.gw ? fmt(i.gw) : '' };
   });
   const ex = r.items.filter(i => i.e.c === '1'), sums = [];
-  if (ex.length) { [...new Set(ex.map(i => i.e.un))].forEach(un => sums.push(`UN ${un}: ${fmt(ex.filter(i => i.e.un === un).reduce((a, i) => a + i.qty, 0))} kg ${t.nex}`)); sums.push(`${t.tot1}: ${fmt(ex.reduce((a, i) => a + i.qty, 0))} kg`); }
-  if (r.level !== 'FULL') { [1, 2, 3, 4].forEach(c => { const q = r.items.filter(i => catOf(i.e) === c).reduce((a, i) => a + i.qty, 0); if (q) sums.push(`${t.cat} ${c}: ${fmt(q)} × ${factor(c)} = ${fmt(q * factor(c))}`); }); sums.push(`${t.val}: ${fmt(r.points)}`); }
+  if (ex.length) { [...new Set(ex.map(i => i.e.un))].forEach(un => sums.push(`UN ${un}: ${fmt(ex.filter(i => i.e.un === un).reduce((a, i) => clean(a + i.qty), 0))} kg ${t.nex}`)); sums.push(`${t.tot1}: ${fmt(ex.reduce((a, i) => clean(a + i.qty), 0))} kg`); }
+  if (r.level !== 'FULL') { catSums(r.items).forEach(([c, f, q]) => sums.push(`${t.cat} ${c}: ${fmt(q)} × ${f} = ${fmt(clean(q * f))}`)); sums.push(`${t.val}: ${fmt(r.points)}`); }
   const C = [[t.f14, 95], [t.f14b, 270], [t.gross, 55], [t.net, 80], [t.cube, 35]];
   const rowH = rw => Math.max(16, Math.max(wrapW(rw.desc, 8, C[1][1] - 8, true).length, wrapW(rw.mark, 7.5, C[0][1] - 6).length, wrapW(rw.net, 8, C[3][1] - 6).length) * 9.6 + 6);
   // Dela rader på sidor
@@ -565,8 +613,8 @@ function dgForm(lang) {
       box(X + 2 * w3, y - h3, w3, h3); para(X + 2 * w3 + 3, y - 8, w3 - 6, t.f22, 5.8, true, 2);
       const yy = y - 62;
       cell(X, yy, w3, 22, t.f20, d.packer || d.carrier, { size: 7.5 }); cell(X, yy - 22, w3, 22, t.nf, ''); cell(X, yy - 44, w3, 22, t.pd, ''); cell(X, yy - 66, w3, 22, t.sg, '');
-      cell(X + w3, yy, w3, 22, t.hn, d.carrier, { size: 7.5 }); cell(X + w3, yy - 22, w3, 22, t.vr, d.veh, { size: 7.5 }); cell(X + w3, yy - 44, w3, 22, t.sd, sig.s21 ? today() : '', { size: 7.5 }); cell(X + w3, yy - 66, w3, 22, t.drv, '');
-      cell(X + 2 * w3, y - 20, w3, 42, '', d.from, { size: 7.5 }); cell(X + 2 * w3, yy, w3, 22, t.nf, d.signer || '', { size: 7.5 }); cell(X + 2 * w3, yy - 22, w3, 22, t.pd, sig.s22 ? `${d.load ? d.load + ', ' : ''}${today()}` : '', { size: 7.5 }); cell(X + 2 * w3, yy - 44, w3, 44, t.sg, '');
+      cell(X + w3, yy, w3, 22, t.hn, d.carrier, { size: 7.5 }); cell(X + w3, yy - 22, w3, 22, t.vr, d.veh, { size: 7.5 }); cell(X + w3, yy - 44, w3, 22, t.sd, sig.s21 ? sig.d_s21 : '', { size: 7.5 }); cell(X + w3, yy - 66, w3, 22, t.drv, '');
+      cell(X + 2 * w3, y - 20, w3, 42, '', d.from, { size: 7.5 }); cell(X + 2 * w3, yy, w3, 22, t.nf, d.signer || '', { size: 7.5 }); cell(X + 2 * w3, yy - 22, w3, 22, t.pd, sig.s22 ? `${d.load ? d.load + ', ' : ''}${sig.d_s22}` : '', { size: 7.5 }); cell(X + 2 * w3, yy - 44, w3, 44, t.sg, '');
       drawSig(sig.s22, X + 2 * w3 + 6, yy - 84, w3 - 12, 32);
       if (sig.s21) { drawSig(sig.s21, X + w3 + 50, yy - 86, w3 - 56, 14); }
       y -= h3 + 6;
@@ -584,27 +632,27 @@ function formSvg(pg) {
 function dgPreview() { const el = $('#dgprev'); if (el) el.innerHTML = dgForm(S.dgLang || 'sv').map(formSvg).join('<div style="height:8px"></div>'); }
 function sigPad(id, key) {
   const c = $('#' + id); if (!c) return;
-  const ctx = c.getContext('2d'), all = store.get('dgsig', {}); let st = all[key] || [], cur = null;
+  const ctx = c.getContext('2d'), all = sigs(); let st = all[key] || [], cur = null;
   const draw = () => { ctx.clearRect(0, 0, c.width, c.height); ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.lineCap = ctx.lineJoin = 'round'; st.forEach(l => { ctx.beginPath(); l.forEach(([x, y], k) => k ? ctx.lineTo(x * c.width, y * c.height) : ctx.moveTo(x * c.width, y * c.height)); ctx.stroke(); }); };
   const pt = e => { const b = c.getBoundingClientRect(); return [Math.round((e.clientX - b.left) / b.width * 1000) / 1000, Math.round((e.clientY - b.top) / b.height * 1000) / 1000]; };
   c.onpointerdown = e => { c.setPointerCapture(e.pointerId); cur = [pt(e)]; st.push(cur); e.preventDefault(); };
   c.onpointermove = e => { if (!cur) return; cur.push(pt(e)); draw(); e.preventDefault(); };
-  c.onpointerup = c.onpointercancel = () => { if (!cur) return; cur = null; const a = store.get('dgsig', {}); a[key] = st; store.set('dgsig', a); dgPreview(); };
+  c.onpointerup = c.onpointercancel = () => { if (!cur) return; cur = null; const a = sigs(); a[key] = st; a['d_' + key] = today(); a.key = sigKey(); store.set('dgsig', a); dgPreview(); };
   draw();
 }
-function dgPdf(lang) { savePdf(pdfWrite(dgForm(lang)), `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${new Date().toISOString().slice(0, 10)}.pdf`); }
+function dgPdf(lang) { const stop = calc().stop; if (stop) { toast(stop); return; } savePdf(pdfWrite(dgForm(lang)), `${lang === 'en' ? 'Transport-document' : 'Godsdeklaration'}-${today()}.pdf`); }
 
 function sumPdf() {
   const r = calc(), L = [], mk = marking(r);
   const A = (t, o = {}) => L.push({ t, ...o });
-  A('FM-ADR – Sammanfattning', { size: 16, bold: true }); A(`${new Date().toISOString().slice(0, 10)} · ${r.name} · ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'} · ${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}`, { size: 10 }); A('');
+  A('FM-ADR – Sammanfattning', { size: 16, bold: true }); A(`${today()} · ${r.name} · ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'} · ${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}`, { size: 10 }); A('');
   A('Last', { size: 13, bold: true });
-  r.items.forEach(i => A(`UN ${i.e.un} ${i.name || nameOf(i.e)} · ${variant(i.e)} · ${fmt(i.qty)} ${unitFor(i.e)} · ${fmt(i.qty * factor(catOf(i.e)))} p`));
+  r.items.forEach(i => A(`UN ${i.e.un} ${i.name || nameOf(i.e)} · ${variant(i.e)} · ${fmt(i.qty)} ${unitFor(i.e)} · ${fmt(ptsOf(i))} p`));
   if (r.warn.length) { A(''); A('Varningar', { size: 13, bold: true }); r.warn.forEach(w => A(`• ${w.t} (${w.s})`)); }
   A(''); A(`Fordon: ${(VEH.find(v => v[0] === S.veh) || [, ''])[1]}`, { size: 13, bold: true }); mk.txt.forEach(([t, s]) => A(`• ${t} (${s})`));
   A(''); A('Gör på fordonet', { size: 13, bold: true }); r.req.forEach((q, n) => A(`${n + 1}. ${q.t} (${q.s})`));
   A(''); A(`FM-ADR webb v${VERSION}. Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.`, { size: 8 });
-  savePdf(pdfBytes(L), `FM-ADR-sammanfattning-${new Date().toISOString().slice(0, 10)}.pdf`);
+  savePdf(pdfBytes(L), `FM-ADR-sammanfattning-${today()}.pdf`);
 }
 const inApp = () => /Instagram|FBAN|FBAV|FB_IAB|Messenger|Snapchat|Line\/|TikTok|; wv\)/i.test(navigator.userAgent);
 function savePdf(bytes, name) {
@@ -619,14 +667,14 @@ function dgSheet(lang = S.dgLang || 'sv') {
   S.dgLang = lang;
   const d = store.get('dg', {}), r = calc();
   const inp = (k, ph) => `<input type="text" data-act="dgf" data-k="${k}" placeholder="${ph}" value="${esc(d[k] || '')}">`;
-  sheet(`<h2>Godsdeklaration</h2>${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
+  sheet(`<h2>Godsdeklaration</h2>${r.stop ? `<div class="card"><b class="no">${esc(r.stop)}</b><div>PDF kan inte sparas än.</div></div>` : ''}${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
   <div class="col">${inp('from', 'Avsändare: namn och adress')}${inp('to', 'Mottagare: namn och adress')}${inp('carrier', 'Transportör / förband (frivilligt)')}${inp('veh', 'Fordon / reg.nr (frivilligt)')}${inp('docnr', '2. Godsdeklarationsnummer (frivilligt)')}${inp('ref', '4. Referensnummer (frivilligt)')}${inp('load', '11. Lastningsplats')}${inp('dest', '12–13. Lossningsplats / bestämmelseort')}${inp('note', '9. Övrig hanteringsinformation (frivilligt)')}</div>
   <h2>Kollin</h2>${r.items.map(i => `<div class="card"><b>UN ${esc(i.e.un)}</b> <span class="muted">${esc(i.name || nameOf(i.e))}</span><div class="row" style="margin-top:6px"><input type="number" inputmode="numeric" style="width:90px" data-act="dgpk" data-i="${i.idx}" placeholder="Antal" value="${i.pk || ''}"><input type="text" class="grow" data-act="dgpkd" data-i="${i.idx}" placeholder="Typ, t.ex. lådor (4G)" value="${esc(i.pkd || '')}"></div></div>`).join('')}
-  <h2>Underskrift</h2><div class="muted">Skriv med fingret. Avsändare (ruta 22) och förare (ruta 21).</div>
+  <h2>Underskrift</h2><div class="muted">Skriv under sist. Om du ändrar lasten eller uppgifterna tas underskriften bort. Avsändare (ruta 22) och förare (ruta 21).</div>
   ${inp('signer', 'Den intygandes namn och funktion (ruta 22)')}
   ${['s22', 's21'].map(k => `<div class="row" style="margin-top:8px"><b class="grow">${k === 's22' ? 'Avsändare' : 'Förare'}</b><button class="small" data-act="sigclr" data-k="${k}">Rensa</button></div><canvas id="sig_${k}" width="600" height="200" class="sig"></canvas>`).join('')}
   <h2>Förhandsvisning</h2><div class="muted">Formulär enligt ADR-S 5.4.5 (UN/ECE, används i hela EU).</div><div id="dgprev" class="card" style="padding:6px;background:#fff"></div>
-  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf">Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
+  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf" ${r.stop ? 'disabled' : ''}>Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
   dgPreview(); sigPad('sig_s22', 's22'); sigPad('sig_s21', 's21');
 }
 
@@ -651,15 +699,25 @@ function tplSheet() {
 function explainSheet() {
   const r = calc();
   sheet(`<h2>Din last förklarad</h2><div class="card"><b>Nivå: ${esc(r.name)}</b><div>${esc(r.reason)}</div>${src(r.src)}</div>`
-    + r.items.map(i => `<div class="card"><b>${esc(i.name || nameOf(i.e))} (UN ${esc(i.e.un)})</b><div>${esc(variant(i.e))}. Transportkategori ${catOf(i.e) >= 0 ? catOf(i.e) : '–'}: ${fmt(i.qty)} × ${factor(catOf(i.e))} = ${fmt(i.qty * factor(catOf(i.e)))}. Etiketter: ${esc(labelsOf(i.e).map(l => `${l} (${labelMeaning(l)})`).join(', '))}</div>${src('ADR-S tabell A, SäkI 13 mom 37')}</div>`).join('')
-    + `<div class="card"><b>Så räknas värdet</b><div>Kategori 1 × 50, kategori 2 × 3, kategori 3 × 1, kategori 4 × 0. Summan får vara högst 1000 för värdeberäknad mängd.</div>${src('SäkI 13 mom 37, ADR-S 1.1.3.6')}</div>`);
+    + r.items.map(i => `<div class="card"><b>${esc(i.name || nameOf(i.e))} (UN ${esc(i.e.un)})</b><div>${esc(variant(i.e))}. Transportkategori ${catOf(i.e) >= 0 ? catOf(i.e) : '–'}: ${fmt(i.qty)} × ${facOf(i.e)} = ${fmt(ptsOf(i))}. Etiketter: ${esc(labelsOf(i.e).map(l => `${l} (${labelMeaning(l)})`).join(', '))}</div>${src('ADR-S tabell A, SäkI 13 mom 71')}</div>`).join('')
+    + `<div class="card"><b>Så räknas värdet</b><div>Kategori 1 × 50${S.mode === 'CIV' ? ` (× 20 för UN ${X20.join(', ')})` : ''}, kategori 2 × 3, kategori 3 × 1, kategori 4 × 0. Summan får vara högst 1000 för värdeberäknad mängd.</div>${src('SäkI 13 mom 71, ADR-S 1.1.3.6.4')}</div>`);
 }
 
 // ---------- Händelser ----------
-function addItem(id, name = '', kgpc = 0) {
-  S.items.push({ id, qty: kgpc > 0 ? kgpc : 1, name, pcs: kgpc > 0 ? 1 : 0, kgpc });
+function addItem(id, name = '', kgpc = 0, extra = {}) {
+  // Utan känd vikt är mängden tom. Användaren måste skriva den.
+  S.items.push({ id, qty: kgpc > 0 ? kgpc : 0, name, pcs: kgpc > 0 ? 1 : 0, kgpc, ...extra });
   S.addQ = ''; S.tab = 1; save(); render();
-  toast('Tillagd i Räkna');
+  toast(kgpc > 0 ? 'Tillagd i Räkna' : 'Tillagd. Skriv mängden.');
+}
+function addOwn(o, id, cl) {
+  const e = byId(id), ok = cl || (e.cl || e.c) === o.cl;
+  addItem(id, `${o.fben}${o.fbet ? ' (' + o.fbet + ')' : ''}`, o.kg || 0, { ...(cl ? { cl } : {}), ...(ok ? {} : { acl: o.cl }) });
+}
+// Artikeln passar inte exakt en rad i tabell A: användaren väljer rad.
+function pickSheet(i, o, m) {
+  sheet(`<h2>Välj rätt rad</h2><div class="card">${m.mismatch ? `<b class="no">Klassen stämmer inte.</b><div>Listan anger ${esc(o.cl || '–')} för UN ${esc(o.un)}. Den klassen finns inte för detta UN-nummer i tabell A.</div>` : `<b>Flera rader passar UN ${esc(o.un)} ${esc(o.cl)}.</b>`}<div>Se märkningen på kollit. Välj sedan raden.</div></div>`
+    + m.rows.map(e => `<button class="hit" data-act="pick" data-i="${i}" data-id="${esc(e.id)}"><b>UN ${esc(e.un)} · ${esc(variant(e))}</b><br><span class="muted">${esc(e.sv)} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} · Etikett ${esc(e.lab || '–')}</span></button>`).join(''));
 }
 function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#3a3a3a;color:#fff;padding:10px 16px;border-radius:12px;z-index:10'; document.body.appendChild(d); setTimeout(() => d.remove(), 1600); }
 
@@ -673,7 +731,8 @@ document.addEventListener('click', ev => {
     case 'q': S.q = b.dataset.q; render(); break;
     case 'nod': { const n = NOD[+b.dataset.i]; sheet(`<h2>${n[0]} ${n[1]}</h2>` + n[2].map(([t, x, k]) => `<div class="para"><b>${esc(t)}</b>${esc(x)}${src(k)}</div>`).join('')); break; }
     case 'add': addItem(b.dataset.id); break;
-    case 'addown': { const o = own()[i]; const e = adrFor(o); if (!e) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } addItem(e.id, `${o.fben}${o.fbet ? ' (' + o.fbet + ')' : ''}`, o.kg || 0); break; }
+    case 'addown': { const o = own()[i], m = adrFor(o); if (!m.rows.length) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } if (m.sure) addOwn(o, m.sure.id, m.cl); else pickSheet(i, o, m); break; }
+    case 'pick': { const o = own()[i]; closeSheet(); addOwn(o, b.dataset.id); break; }
     case 'mode': S.mode = b.dataset.v; if (S.mode === 'CIV' && S.level === 'SPECIAL') S.level = 'VALUE'; save(); render(); break;
     case 'level': S.level = b.dataset.v; closeSheet(); save(); render(); break;
     case 'lvlnext': { const L = S.mode === 'MIL' ? ['SPECIAL', 'VALUE', 'FULL'] : ['VALUE', 'FULL']; S.level = L[(L.indexOf(calc().level) + 1) % L.length]; save(); render(); break; }
@@ -682,8 +741,8 @@ document.addEventListener('click', ev => {
     case 'tglheavy': S.heavy = !S.heavy; render(); break;
     case 'veh': S.veh = b.dataset.v; save(); render(); break;
     case 'del': S.items.splice(i, 1); save(); render(); break;
-    case 'qty': it.qty = Math.max(0, it.qty + +b.dataset.d); if (it.kgpc) it.pcs = it.qty / it.kgpc; save(); render(); break;
-    case 'pcs': it.pcs = Math.max(0, (it.pcs || 0) + +b.dataset.d); it.qty = Math.round(it.pcs * it.kgpc * 1000) / 1000; save(); render(); break;
+    case 'qty': it.qty = clean(Math.max(0, it.qty + +b.dataset.d)); if (it.kgpc) it.pcs = it.qty / it.kgpc; save(); render(); break;
+    case 'pcs': it.pcs = Math.max(0, (it.pcs || 0) + +b.dataset.d); it.qty = clean(it.pcs * it.kgpc); save(); render(); break;
     case 'clear': if (confirm('Töm lasten?')) { S.items = []; S.tpl = null; save(); render(); } break;
     case 'clearown': if (confirm('Ta bort egen lista från telefonen?')) { store.set('own', []); render(); } break;
     case 'tpl': tplSheet(); break;
@@ -695,7 +754,7 @@ document.addEventListener('click', ev => {
     case 'close': closeSheet(); break;
     case 'menu': menuSheet(); break;
     case 'go2': case 'go3': closeSheet(); S.tab = b.dataset.act === 'go2' ? 1 : 2; save(); render(); window.scrollTo(0, 0); break;
-    case 'upd': if (confirm('Uppdatera till senaste versionen?\n\nKräver internet.\n\nVARNING: Sparade data kan försvinna (mallar, last, egen lista). Spara viktiga mallar på annat sätt först.')) updateApp(); break;
+    case 'upd': if (confirm('Uppdatera till senaste versionen?\n\nKräver internet.\n\nMallar, last och egen lista finns kvar.')) updateApp(); break;
     case 'dg': dgSheet(); break;
     case 'dglang': dgSheet(b.dataset.v); break;
     case 'sigclr': { const a = store.get('dgsig', {}); delete a[b.dataset.k]; store.set('dgsig', a); sigPad('sig_' + b.dataset.k, b.dataset.k); dgPreview(); break; }
@@ -709,7 +768,7 @@ document.addEventListener('change', ev => {
   if (a === 'tank') { S.tank = t.checked; render(); }
   else if (a === 'heavy') { S.heavy = t.checked; render(); }
   else if (a === 'setqty') { S.items[i].qty = Math.max(0, num(t.value)); if (S.items[i].kgpc) S.items[i].pcs = S.items[i].qty / S.items[i].kgpc; save(); render(); }
-  else if (a === 'setpcs') { const x = S.items[i]; x.pcs = Math.max(0, num(t.value)); x.qty = Math.round(x.pcs * x.kgpc * 1000) / 1000; save(); render(); }
+  else if (a === 'setpcs') { const x = S.items[i]; x.pcs = Math.max(0, num(t.value)); x.qty = clean(x.pcs * x.kgpc); save(); render(); }
   else if (a === 'dgf') { const d = store.get('dg', {}); d[t.dataset.k] = t.value.trim(); store.set('dg', d); dgSheet(); }
   else if (a === 'dgpk') { S.items[i].pk = Math.max(0, num(t.value)); save(); dgSheet(); }
   else if (a === 'dgpkd') { S.items[i].pkd = t.value.trim(); save(); dgSheet(); }
