@@ -316,7 +316,7 @@ const BOOKS = [
   ['SäkI Tp farligt gods 13', 'R Tp FG 2013, Försvarsmakten, M7739-351110', 'https://www.forsvarsmakten.se/globalassets/02-om-forsvarsmakten/myndighetsinformation/dokument/reglementen/r-tp-fg-2013.pdf'],
   ['H SÄK Vapen och Ammunition', 'Försvarsmakten, 2007 utg 2 (arkivkopia)', 'https://web.archive.org/web/2020id_/https://www.forsvarsmakten.se/siteassets/2-om-forsvarsmakten/dokument/handbocker/h-sak-vapam-2007.pdf'],
   ['IFTEX del 1', 'Försvarsmakten, 2011', 'https://www.forsvarsmakten.se/globalassets/02-om-forsvarsmakten/myndighetsinformation/dokument/handbocker/h-iftex-del-1-2011.pdf'],
-  ['ADR-S 2027 (MCFFS 2026:15)', 'MCF (f.d. MSB), gäller från 2027-01-01', 'https://www.mcf.se/sv/regler/gallande-regler/mcffs-202615/'],
+  ['ADR-S 2027 (MCFFS 2026:15)', 'Myndigheten för civilt försvars föreskrifter om transport av farligt gods på väg och i terräng. Gäller från 2027-01-01.', 'https://www.mcf.se/sv/regler/gallande-regler/mcffs-202615/'],
   ['SFS 2006:311', 'Förordning om transport av farligt gods, Riksdagen', 'https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2006311-om-transport-av-farligt-gods_sfs-2006-311/'],
 ];
 
