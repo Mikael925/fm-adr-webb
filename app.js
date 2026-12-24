@@ -1,7 +1,8 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
 const VERSION = '0.9.3';
-const ADR_END = '2027-06-30'; // MSBFS 2024:10 får användas till och med detta datum (mcf.se)
+// Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
+const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Visar upp till 4 decimaler. Ett värde över 0 visas aldrig som 0.
@@ -372,14 +373,14 @@ function viewSearch() {
     if (adr.length) h += `<h2>Tabell A</h2>` + adr.map(e => adrHit(e, 'add')).join('') + src(DB.edition);
     if (!info.length && !ow.length && !adr.length) h += `<div class="card">Ingen träff. Prova ett annat ord eller UN-nummer.</div>`;
   }
-  if (today() > ADR_END) h = `<div class="card"><b class="no">ADR-S 2025 gäller inte längre (slut 2027-06-30). Använd inte poäng och data i appen.</b></div>` + h;
+  if (expired()) h = `<div class="card"><b class="no">${esc(DB.rules)} gäller inte längre (slut ${esc(DB.validTo)}). Använd inte poäng och data i appen.</b></div>` + h;
   return h;
 }
 
 function infoBody() {
   return `<details class="grp"><summary>📘 ADR-info</summary><div>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('') + `</div></details>`
     + `<details class="grp"><summary>📚 Böcker</summary><div><p class="muted">Officiella källor. Öppnas på internet.</p>` + BOOKS.map(b => `<a class="hit btn" href="${b[2]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(b[0])}</b><br><span class="muted">${esc(b[1])}</span></a>`).join('') + `</div></details>`
-    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}<br><b class="${today() > ADR_END ? 'no' : ''}">${today() > ADR_END ? 'ADR-S 2025 gäller inte längre. Använd inte poäng och data i appen.' : 'ADR-S 2025 får användas till och med 2027-06-30. Nya regler (MCFFS 2026:15) gäller från 2027-01-01.'}</b><br><br>Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
+    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}<br><b class="${expired() ? 'no' : ''}">${esc(expired() ? `${DB.rules} gäller inte längre. Använd inte poäng och data i appen.` : `${DB.rules}${DB.validTo ? ` får användas till och med ${DB.validTo}` : ''}. ${DB.validNote || ''}`)}</b><br><br>Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
 }
 
 function seg(name, opts, cur) { return `<div class="seg">${opts.map(([v, t]) => `<button data-act="${name}" data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`; }

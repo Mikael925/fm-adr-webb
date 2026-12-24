@@ -89,6 +89,12 @@ test('Underskriften tas bort när lasten eller uppgifterna ändras', async () =>
   run('S.items[0].qty = 500'); assert.ok(!run('!!sigs().s22'));
   sign(); run(`store.set('dg', { to: 'Ny' })`); assert.ok(!run('!!sigs().s22'));
 });
+test('Regelversion och slutdatum kommer från datafilen', async () => {
+  const run = await app();
+  assert.match(run('DB.rules'), /^ADR-S \d{4}$/); assert.match(run('DB.validTo || "2099-01-01"'), /^\d{4}-\d\d-\d\d$/);
+  run(`DB.validTo = '2000-01-01'`); assert.match(run('viewSearch()'), /gäller inte längre/);
+  run(`DB.validTo = '2999-01-01'`); assert.doesNotMatch(run('viewSearch()'), /gäller inte längre/);
+});
 test('Version är samma i app.js och sw.js', () => {
   assert.equal(read('app.js').match(/VERSION = '([^']+)'/)[1], read('sw.js').match(/fmadr-v([\d.]+)/)[1]);
 });
