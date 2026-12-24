@@ -98,3 +98,12 @@ test('Regelversion och slutdatum kommer från datafilen', async () => {
 test('Version är samma i app.js och sw.js', () => {
   assert.equal(read('app.js').match(/VERSION = '([^']+)'/)[1], read('sw.js').match(/fmadr-v([\d.]+)/)[1]);
 });
+test('APK: filen i apk.json finns och är rätt', async () => {
+  const run = await app();
+  await run('loadApk()');
+  const j = JSON.parse(read('apk/apk.json')), f = fs.readFileSync(path.join(root, 'apk', j.file));
+  assert.equal(f.length, j.bytes);
+  assert.equal(require('crypto').createHash('sha256').update(f).digest('hex'), j.sha256);
+  assert.ok(run('apkBox()').includes(`href="apk/FM-ADR-v${j.version}.apk"`));
+  assert.ok(!run('APK = null; apkBox()').includes('href='));
+});
