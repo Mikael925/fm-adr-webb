@@ -368,7 +368,7 @@ function viewSearch() {
     <div class="para"><b>Android (Chrome)</b>1. Öppna sidan i Chrome.<br>2. Tryck på menyn (tre punkter).<br>3. Tryck på "Installera app" eller "Lägg till på startskärmen".</div>
     <div class="para"><b>Starta sedan från ikonen</b>Appen fungerar nu utan internet. Data finns i telefonen.</div>
     <div class="para"><b>OBS</b>• Öppna appen en gång med internet först. Annars finns inga data i telefonen.<br>• Nya versioner kommer bara när du har internet. Öppna appen med internet ibland.<br>• Om du tömmer webbläsarens data, tas appens data bort. Din last och egna lista tas också bort.<br>• Länkar under Böcker kräver internet.</div>
-    </div></details>` + infoBody();
+    </div></details>` + apkBox() + infoBody();
   } else {
     const info = searchInfo(q), ow = searchOwn(q, 10), adr = searchAdr(q, 15);
     if (info.length) h += `<h2>Svar från inbyggd text</h2>` + info.map(({ s, p }) => `<div class="card"><b>${esc(p.t)}</b><div>${esc(p.x)}</div>${src(p.s)}<div class="src">${esc(s.title)}</div></div>`).join('');
@@ -378,6 +378,21 @@ function viewSearch() {
   }
   if (expired()) h = `<div class="card"><b class="no">${esc(DB.rules)} gäller inte längre (slut ${esc(DB.validTo)}). Använd inte poäng och data i appen.</b></div>` + h;
   return h;
+}
+
+// Android-appen (APK) ligger i mappen apk/. apk.json säger vilken fil som gäller. Sparas inte för offline.
+let APK = null;
+async function loadApk() {
+  APK = await fetch('apk/apk.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  const el = $('#apk'); if (el) el.innerHTML = apkLink();
+}
+function apkLink() {
+  return APK ? `<a class="hit btn" href="apk/${esc(APK.file)}" download style="text-decoration:none"><b>Ladda ner APK</b><br><span class="muted">${esc(APK.file)} · ${Math.round(APK.bytes / 1e6)} MB</span></a>` : '<p class="muted">Kräver internet. Öppna sidan igen med internet.</p>';
+}
+function apkBox() {
+  return `<details class="grp"><summary>🤖 Android-app (APK)</summary><div><div id="apk">${apkLink()}</div>
+    <div class="para"><b>Installera</b>1. Tryck på "Ladda ner APK".<br>2. Öppna filen när den är klar.<br>3. Om telefonen frågar: tillåt installation från webbläsaren.<br>4. Tryck på "Installera".</div>
+    <div class="para"><b>OBS</b>• Bara för Android 8 eller senare. iPhone: använd webbappen, se Tips.<br>• Testversion. Webben är huvudversionen och får nya funktioner först.<br>• Om installationen stoppas: ta bort en äldre FM-ADR-app först. Då försvinner mallar och listor i den.<br>• Appen uppdateras inte själv. Ladda ner den nya filen här.</div></div></details>`;
 }
 
 function infoBody() {
@@ -824,6 +839,7 @@ function render() {
   DB.en = await fetch('data/en_names.json').then(r => r.ok ? r.json() : null).catch(() => null);
   S.items = S.items.filter(x => DB.byId.has(x.id));
   render();
+  loadApk();
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});

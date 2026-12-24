@@ -116,3 +116,12 @@ test('Batterier i lastbärare: orange skylt på sidorna (ADR-S 5.3.2.1.4)', asyn
   const run = await app(), has = l => run(`last('CIV','${l}',[['3563','',1]]).req.some(r => /lastbärarens båda sidor/.test(r.t))`);
   assert.equal(has('FULL'), true); assert.equal(has('VALUE'), false);
 });
+test('APK: filen i apk.json finns och är rätt', async () => {
+  const run = await app();
+  await run('loadApk()');
+  const j = JSON.parse(read('apk/apk.json')), f = fs.readFileSync(path.join(root, 'apk', j.file));
+  assert.equal(f.length, j.bytes);
+  assert.equal(require('crypto').createHash('sha256').update(f).digest('hex'), j.sha256);
+  assert.ok(run('apkBox()').includes(`href="apk/FM-ADR-v${j.version}.apk"`));
+  assert.ok(!run('APK = null; apkBox()').includes('href='));
+});
