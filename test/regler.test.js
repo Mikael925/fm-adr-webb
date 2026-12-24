@@ -98,3 +98,21 @@ test('Regelversion och slutdatum kommer från datafilen', async () => {
 test('Version är samma i app.js och sw.js', () => {
   assert.equal(read('app.js').match(/VERSION = '([^']+)'/)[1], read('sw.js').match(/fmadr-v([\d.]+)/)[1]);
 });
+test('ADR-S 2027: nya och ändrade UN-nummer', async () => {
+  const run = await app(), row = (un, pg) => JSON.parse(run(`JSON.stringify(DB.rows.find(e => e.un === '${un}' && e.pg === '${pg}') || null)`));
+  assert.equal(run('DB.rules'), 'ADR-S 2027');
+  for (const [un, pg, lab, cat] of [['3561', 'II', '8 +6.1', 2], ['3562', 'II', '8', 2], ['3563', '', '9', 2], ['3564', '', '9', 2], ['2348', 'II', '3', 2], ['1727', 'II', '8 +6.1', 2], ['2372', 'II', '3 +6.1 +8', 2], ['1041', '', '2.1 +8', 2]]) {
+    const r = row(un, pg); assert.equal(r.lab, lab, un); assert.equal(r.cat, cat, un);
+  }
+  assert.equal(row('2941', 'III'), null);
+  assert.equal(run('DB.rows.every(e => DB.en[e.id])'), true);
+  assert.equal(run('new Set(DB.rows.map(e => e.id)).size === DB.rows.length'), true);
+});
+test('× 20 slutar 2030-12-31 (ADR-S 1.6.1.61)', async () => {
+  const run = await app(), pts = d => run(`(() => { const D = Date; Date = class extends D { constructor() { super('${d}T12:00:00'); } }; try { return last('CIV','VALUE',[['0081','',20]]).points; } finally { Date = D; } })()`);
+  assert.equal(pts('2030-12-31'), 400); assert.equal(pts('2031-01-01'), 1000);
+});
+test('Batterier i lastbärare: orange skylt på sidorna (ADR-S 5.3.2.1.4)', async () => {
+  const run = await app(), has = l => run(`last('CIV','${l}',[['3563','',1]]).req.some(r => /lastbärarens båda sidor/.test(r.t))`);
+  assert.equal(has('FULL'), true); assert.equal(has('VALUE'), false);
+});

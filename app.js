@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.9.3';
+const VERSION = '0.10.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -79,9 +79,11 @@ function entryOf(i) {
 
 // ---------- Beräkning (samma regler som Android-appen) ----------
 const factor = c => ({ 1: 50, 2: 3, 3: 1 }[c] || 0);
-// ADR-S 1.1.3.6.4: dessa ämnen i kategori 1 räknas × 20. SäkI 13 tabell 2:9 har × 50, därför bara Civil.
-const X20 = ['0081', '0082', '0084', '0241', '0331', '0332', '0482', '1005', '1017'];
-const facOf = e => S.mode === 'CIV' && catOf(e) === 1 && X20.includes(e.un) ? 20 : factor(catOf(e));
+// ADR-S 2027 har × 50 för dessa ämnen i kategori 1. Övergångsregel 1.6.1.61: × 20 får användas till och med 2030-12-31.
+// SäkI 13 tabell 2:9 har × 50, därför bara Civil.
+const X20 = ['0081', '0082', '0084', '0241', '0331', '0332', '0482', '1005', '1017'], X20_TO = '2030-12-31';
+const x20 = () => S.mode === 'CIV' && today() <= X20_TO;
+const facOf = e => x20() && catOf(e) === 1 && X20.includes(e.un) ? 20 : factor(catOf(e));
 const ptsOf = i => clean(i.qty * facOf(i.e));
 // Summa per transportkategori och faktor: [kategori, faktor, mängd]
 function catSums(items) {
@@ -124,7 +126,8 @@ function calc() {
     R('Orange skylt fram och bak (reflekterande).', mil ? 'SäkI 13 mom 43' : 'ADR-S 5.3.2');
     R(S.heavy ? 'Brandsläckare: totalt 12 kg pulver, minst en på 6 kg.' : 'Brandsläckare efter fordonets vikt: ≤3,5 t 4 kg, 3,5–7,5 t 8 kg (minst en 2 kg resp. 6 kg).', mil ? 'SäkI 13 mom 40' : 'ADR-S 8.1.4');
     R('Utrustning: stoppklots, 2 varningsanordningar, varselväst och ficklampa per person, handskar, ögonskydd.', mil ? 'SäkI 13 mom 41' : 'ADR-S 8.1.5');
-    R('Skriftliga instruktioner i hytten.', 'ADR-S 5.4.3');
+    R('Skriftliga instruktioner i hytten. Ny text från 2027. Den gamla får användas till och med 2027-12-31.', 'ADR-S 5.4.3, 1.6.1.58');
+    if (items.some(i => ['3536', '3563', '3564'].includes(i.e.un))) R('Batterier installerade i lastbärare: orange skylt med farlighetsnummer och UN-nummer även på lastbärarens båda sidor.', 'ADR-S 5.3.2.1.4');
     R('Föraren: ADR-intyg' + (mil ? ' + militär utbildning.' : '.'), mil ? 'SäkI 13 mom 22' : 'ADR-S 8.2');
   }
   const c1 = class1Div(items);
@@ -161,7 +164,7 @@ function class1Div(items) {
   return { div: rule15 ? '1.1' : divs[0], grp: grps.length === 1 ? grps[0] : '', divs, rule15, mixed: divs.length > 1 };
 }
 
-// Samlastning (ADR-S 7.5.2.1, 7.5.2.2, 7.5.2.4). Kontrollerat mot ADR-S 2025 sid 1258–1260.
+// Samlastning (ADR-S 7.5.2.1, 7.5.2.2, 7.5.2.4). Kontrollerat mot ADR-S 2027 sid 1288–1290.
 const MIXG = { A: 'A', B: 'BDS', C: 'CDEGNS', D: 'BCDEGNS', E: 'CDEGNS', F: 'FS', G: 'CDEGS', H: 'HS', J: 'JS', L: 'L', N: 'CDENS', S: 'BCDEFGHJNS' };
 const NITRATES = ['1942', '2067', '3375', '1451', '2722', '1486', '1477', '1498', '1446', '2464', '1454', '1474', '1507'];
 function mixKind(e) {
@@ -313,7 +316,7 @@ const BOOKS = [
   ['SäkI Tp farligt gods 13', 'R Tp FG 2013, Försvarsmakten, M7739-351110', 'https://www.forsvarsmakten.se/globalassets/02-om-forsvarsmakten/myndighetsinformation/dokument/reglementen/r-tp-fg-2013.pdf'],
   ['H SÄK Vapen och Ammunition', 'Försvarsmakten, 2007 utg 2 (arkivkopia)', 'https://web.archive.org/web/2020id_/https://www.forsvarsmakten.se/siteassets/2-om-forsvarsmakten/dokument/handbocker/h-sak-vapam-2007.pdf'],
   ['IFTEX del 1', 'Försvarsmakten, 2011', 'https://www.forsvarsmakten.se/globalassets/02-om-forsvarsmakten/myndighetsinformation/dokument/handbocker/h-iftex-del-1-2011.pdf'],
-  ['ADR-S (MSBFS 2024:10)', 'MCF (f.d. MSB), gäller från 2025-01-01', 'https://www.mcf.se/sv/regler/gallande-regler/msbfs-202410/'],
+  ['ADR-S 2027 (MCFFS 2026:15)', 'MCF (f.d. MSB), gäller från 2027-01-01', 'https://www.mcf.se/sv/regler/gallande-regler/mcffs-202615/'],
   ['SFS 2006:311', 'Förordning om transport av farligt gods, Riksdagen', 'https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2006311-om-transport-av-farligt-gods_sfs-2006-311/'],
 ];
 
@@ -700,7 +703,7 @@ function explainSheet() {
   const r = calc();
   sheet(`<h2>Din last förklarad</h2><div class="card"><b>Nivå: ${esc(r.name)}</b><div>${esc(r.reason)}</div>${src(r.src)}</div>`
     + r.items.map(i => `<div class="card"><b>${esc(i.name || nameOf(i.e))} (UN ${esc(i.e.un)})</b><div>${esc(variant(i.e))}. Transportkategori ${catOf(i.e) >= 0 ? catOf(i.e) : '–'}: ${fmt(i.qty)} × ${facOf(i.e)} = ${fmt(ptsOf(i))}. Etiketter: ${esc(labelsOf(i.e).map(l => `${l} (${labelMeaning(l)})`).join(', '))}</div>${src('ADR-S tabell A, SäkI 13 mom 71')}</div>`).join('')
-    + `<div class="card"><b>Så räknas värdet</b><div>Kategori 1 × 50${S.mode === 'CIV' ? ` (× 20 för UN ${X20.join(', ')})` : ''}, kategori 2 × 3, kategori 3 × 1, kategori 4 × 0. Summan får vara högst 1000 för värdeberäknad mängd.</div>${src('SäkI 13 mom 71, ADR-S 1.1.3.6.4')}</div>`);
+    + `<div class="card"><b>Så räknas värdet</b><div>Kategori 1 × 50${x20() ? ` (× 20 för UN ${X20.join(', ')} till och med ${X20_TO})` : ''}, kategori 2 × 3, kategori 3 × 1, kategori 4 × 0. Summan får vara högst 1000 för värdeberäknad mängd.</div>${src(`SäkI 13 mom 71, ADR-S 1.1.3.6.4${x20() ? ', 1.6.1.61' : ''}`)}</div>`);
 }
 
 // ---------- Händelser ----------
