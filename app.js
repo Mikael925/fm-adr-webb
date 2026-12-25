@@ -20,11 +20,11 @@ const S = {
   tab: Math.min(2, store.get('tab', 0)), q: '', addQ: '',
   items: store.get('items', []), // {id, qty, name, pcs, kgpc}
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
-  heavy: false, tpl: null, veh: store.get('veh', 'truck'),
+  heavy: store.get('heavy', false), tpl: null, veh: store.get('veh', 'truck'),
 };
 let AMKAT = [];
 const own = () => [...store.get('own', []), ...AMKAT];
-const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); store.set('veh', S.veh); };
+const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); store.set('veh', S.veh); store.set('heavy', S.heavy); };
 
 // ---------- Data ----------
 const byId = id => DB.byId.get(id);
@@ -888,7 +888,7 @@ document.addEventListener('click', ev => {
     case 'lvlsheet': sheet(`<h2>Välj nivå</h2><div class="muted">Appen byter aldrig nivå själv.</div>` + (S.mode === 'MIL' ? [['SPECIAL', 'Speciell tillämpning', 'Särskilda regler A/B/C. SäkI 13.'], ['VALUE', 'Värdeberäknad mängd', 'Högst 1000 poäng. Lättnader. SäkI 13 mom 44.'], ['FULL', 'ADR fullt ut', 'Alla ADR-krav. Ingen poänggräns.']] : [['VALUE', '1.1.3.6 (undantag)', 'Högst 1000 poäng. Lättnader. ADR-S 1.1.3.6.'], ['FULL', 'ADR fullt ut', 'Alla ADR-krav. Ingen poänggräns.']]).map(([v, t, x]) => `<button class="big menu-it lv ${v === S.level ? 'on' : ''}" data-act="level" data-v="${v}"><b>${v === S.level ? '● ' : '○ '}${t}</b><small>${x}</small></button>`).join('')); break;
     case 'tgltank': if (isTank(S.veh)) { S.veh = 'truck'; save(); render(); } else sheet(`<h2>Välj tank</h2>${vehButtons(calc(), VEH.filter(x => isTank(x[0])))}${src('SäkI 13 sid 126, ADR-S 7.4.1')}`); break;
     case 'env': it.env = !isEnv(it); save(); render(); break;
-    case 'tglheavy': S.heavy = !S.heavy; render(); break;
+    case 'tglheavy': S.heavy = !S.heavy; save(); render(); break;
     case 'veh': S.veh = b.dataset.v; closeSheet(); save(); render(); break;
     case 'del': S.items.splice(i, 1); save(); render(); break;
     case 'qty': it.qty = clean(Math.max(0, it.qty + +b.dataset.d)); if (it.kgpc) it.pcs = it.qty / it.kgpc; save(); render(); break;
@@ -915,8 +915,7 @@ document.addEventListener('click', ev => {
 });
 document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.act, i = +t.dataset.i;
-  if (a === 'heavy') { S.heavy = t.checked; render(); }
-  else if (a === 'setqty') { S.items[i].qty = Math.max(0, num(t.value)); if (S.items[i].kgpc) S.items[i].pcs = S.items[i].qty / S.items[i].kgpc; save(); render(); }
+  if (a === 'setqty') { S.items[i].qty = Math.max(0, num(t.value)); if (S.items[i].kgpc) S.items[i].pcs = S.items[i].qty / S.items[i].kgpc; save(); render(); }
   else if (a === 'setpcs') { const x = S.items[i]; x.pcs = Math.max(0, num(t.value)); x.qty = clean(x.pcs * x.kgpc); save(); render(); }
   else if (a === 'dgf') { const d = store.get('dg', {}); d[t.dataset.k] = t.value.trim(); store.set('dg', d); dgSheet(); }
   else if (a === 'dgpk') { S.items[i].pk = Math.max(0, num(t.value)); save(); dgSheet(); }

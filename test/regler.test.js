@@ -209,3 +209,8 @@ test('Fel nivå: inget påstående om att skyltar inte behövs', async () => {
   for (const v of ['tank', 'tankc', 'fobu']) { const x = onVeh(run, v, DIESEL.replace('5000', '100'), 'MIL', 'VALUE'); assert.ok(x.over); assert.doesNotMatch(x.txt + x.req, /Inga orange skyltar/); assert.match(x.txt, /Välj ADR fullt/); }
   assert.match(onVeh(run, 'truck', "['1202','',100]", 'MIL', 'VALUE').txt, /Inga orange skyltar/);
 });
+
+test('A1: fordon och 7,5 t sparas', async () => {
+  const run = await app();
+  run(`S.veh = 'tank'; S.heavy = true; save()`); assert.equal(run(`store.get('veh') + store.get('heavy')`), 'tanktrue');
+});
