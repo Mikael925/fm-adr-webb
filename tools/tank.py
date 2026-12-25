@@ -3,7 +3,7 @@ tk innehåller A = tankkod i kolumn 12 (tankbil och tankcontainer), U = UN-tanki
 I = förpackningsinstruktion för IBC i kolumn 8. TU17 och TU40 (kolumn 13) tillåter bara batterifordon och MEG-container: då inget A. Saknas A och U får ämnet inte transporteras i tank (ADR-S 7.4.1). (M) ensamt i kolumn 10 är bara MEG-container, BK är bulk.
 st är enheten i ADR-S 1.1.3.6.3: L = liter (vätska), S = kg netto (fast ämne, kondenserad, kyld eller löst gas), A = kg (föremål utan förpackning),
 G = kärlets vattenvolym i liter (komprimerad eller adsorberad gas, kemikalie under tryck). Saknas st får användaren välja kg eller liter.
-ov är S-koden för övervakning (S14–S24, kolumn 19, ADR-S 8.5). tn = 1: tekniskt namn krävs (särbestämmelse 274 eller 318, kolumn 6, ADR-S 3.1.2.8).
+ov är S-koden för övervakning (S14–S24, kolumn 19, ADR-S 8.5). sk är S2, S4, S8, S9 och S10 i samma kolumn. tn = 1: tekniskt namn krävs (särbestämmelse 274 eller 318, kolumn 6, ADR-S 3.1.2.8).
 Kör: python3 tools/tank.py tabell.xlsx data/adr.json   (kräver openpyxl)"""
 import json, re, sys
 import openpyxl
@@ -42,6 +42,10 @@ def overv(r):
     return int(m.group(1)) if m else 0
 
 
+def skoder(r):
+    return [n for n in map(int, re.findall(r'\bS(\d+)\b', str(r[21] or ''))) if n in (2, 4, 8, 9, 10)]
+
+
 def tekn(r):
     return 1 if re.search(r'\b(274|318)\b', str(r[6] or '')) else 0
 
@@ -52,7 +56,7 @@ def main(xlsx, path):
         if r[0]:
             adr = re.match(r'(?:[LS]\d+(?:,\d+)?|[LS]G|[PCR](?:x|\d+))[A-Z]{2}', str(r[14] or '').strip()) and not re.search(r'TU(17|40)\b', str(r[15] or ''))
             un = re.match(r'T\d+\b', str(r[12] or '').strip())
-            excel.setdefault(str(r[0]).strip(), []).append((r, (enhet(r), overv(r), tekn(r)), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
+            excel.setdefault(str(r[0]).strip(), []).append((r, (enhet(r), overv(r), tekn(r), tuple(skoder(r))), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
     doc = json.load(open(path, encoding='utf-8'))
     left = {un: list(v) for un, v in excel.items()}
     for e in doc['rows']:
@@ -66,7 +70,7 @@ def main(xlsx, path):
         e.pop('tk', None)
         if best[2]:
             e['tk'] = best[2]
-        for k, v in zip(('st', 'ov', 'tn'), best[1]):
+        for k, v in zip(('st', 'ov', 'tn', 'sk'), best[1]):
             e.pop(k, None)
             if v:
                 e[k] = v
