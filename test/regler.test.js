@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(r
 async function app() {
   const mem = {}, el = () => ({ style: {}, classList: { add() {}, remove() {}, contains() {}, toggle() {} }, remove() {}, innerHTML: '' }), els = {};
   const ctx = vm.createContext({
-    console, setTimeout: () => 0, clearTimeout() {}, navigator: { userAgent: 'test' }, location: {}, window: { scrollTo() {} },
+    console, TextDecoder, setTimeout: () => 0, clearTimeout() {}, navigator: { userAgent: 'test' }, location: {}, window: { scrollTo() {} },
     localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } },
     document: { body: { ...el(), appendChild() {} }, querySelector: s => (els[s] ??= el()), querySelectorAll: () => [], createElement: el, addEventListener() {} },
     fetch: async f => ({ ok: true, json: async () => JSON.parse(read(f)), text: async () => read(f) }),
@@ -213,4 +213,13 @@ test('Fel nivå: inget påstående om att skyltar inte behövs', async () => {
 test('A1: fordon och 7,5 t sparas', async () => {
   const run = await app();
   run(`S.veh = 'tank'; S.heavy = true; save()`); assert.equal(run(`store.get('veh') + store.get('heavy')`), 'tanktrue');
+});
+
+test('A9 B13 B14: import av egen lista', async () => {
+  const run = await app(), csv = 'fbet;fben;un;klass;kg\nM1;"Deg; ""typ A""";0081;1.1D;1 200,5\nM2;Okänd;9999;3;1\nM3;Minus;1203;3;-3\n';
+  for (const [a, b] of [['1 200,5', 1200.5], ['1\u00a0200,5', 1200.5], ['1.200,5', 1200.5], ['1,200.5', 1200.5], ['0.0435', 0.0435], ['0,5', 0.5], ['5g', 0.005], ['5 kg', 5], ['-3', null], ['abc', null], ['1.2.3', null]]) assert.equal(run(`csvKg(${JSON.stringify(a)})`), b, a);
+  const r = JSON.parse(run(`(() => { const bad = [], o = parseCsv(${JSON.stringify(csv)}, bad); return JSON.stringify({ o, bad }); })()`));
+  assert.equal(r.o.length, 2); assert.deepEqual(r.o[0], { fbet: 'M1', fben: 'Deg; "typ A"', un: '0081', cl: '1.1D', kg: 1200.5 }); assert.equal(r.o[1].kg, 0); assert.equal(r.bad.length, 2);
+  assert.equal(run('csvText(new Uint8Array([246, 118, 110]).buffer)'), 'övn');
+  assert.equal(run('AMKAT.length'), read('data/amkat.csv').trim().split('\n').length - 1);
 });

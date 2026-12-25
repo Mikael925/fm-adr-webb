@@ -927,22 +927,51 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'addq') { S.addQ = ev.target.value; $('#addres').innerHTML = addResults(); }
 });
 
-function parseCsv(text) {
-  const out = [];
-  for (const line of text.split(/\r?\n/)) {
-    const c = line.split(/[;\t]/).map(x => x.trim().replace(/^"|"$/g, ''));
-    if (c.length < 4 || /^fbet$/i.test(c[0])) continue;
-    const un = c[2].replace(/\D/g, '').padStart(4, '0');
-    if (un.length !== 4) continue;
-    out.push({ fbet: c[0], fben: c[1], un, cl: c[3], kg: num(c[4] || '') });
+// CSV med ; eller tabb. Text inom citattecken får innehålla ; och "" (Excel).
+function csvRows(text) {
+  const rows = []; let row = [], c = '', q = false;
+  for (let k = 0; k < text.length; k++) {
+    const ch = text[k];
+    if (q) { if (ch === '"') { if (text[k + 1] === '"') { c += '"'; k++; } else q = false; } else c += ch; }
+    else if (ch === '"' && !c.trim()) { q = true; c = ''; }
+    else if (ch === ';' || ch === '\t') { row.push(c.trim()); c = ''; }
+    else if (ch === '\n') { row.push(c.trim()); rows.push(row); row = []; c = ''; }
+    else if (ch !== '\r') c += ch;
   }
+  if (c || row.length) { row.push(c.trim()); rows.push(row); }
+  return rows;
+}
+// Vikt i kg. Tillåtet: "1 200,5", "1.200,5", "0.5", "5 kg", "5 g". Allt annat ger null (okänd vikt).
+function csvKg(s) {
+  const m = String(s).toLowerCase().replace(/[\s\u00a0\u202f']/g, '').match(/^(\d[\d.,]*)(kg|g)?$/); if (!m) return null;
+  let n = m[1];
+  if (n.includes(',') && n.includes('.')) n = n.lastIndexOf(',') > n.lastIndexOf('.') ? n.replace(/\./g, '').replace(',', '.') : n.replace(/,/g, '');
+  else n = n.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(n)) return null;
+  return clean(m[2] === 'g' ? Number(n) / 1000 : Number(n));
+}
+function parseCsv(text, bad = []) {
+  const out = [];
+  csvRows(text.replace(/^\uFEFF/, '')).forEach((c, n) => {
+    if (!c.some(Boolean) || /^fbet$/i.test(c[0]) || /^sep=/i.test(c[0])) return;
+    const say = t => bad.push(`Rad ${n + 1}${c[1] ? ' (' + c[1] + ')' : ''}: ${t}`);
+    if (c.length < 4) { say('för få kolumner. Hoppas över.'); return; }
+    const u = c[2].match(/^(?:UN)?\s*(\d{1,4})$/i), un = u && u[1].padStart(4, '0');
+    if (!un || (DB && !DB.rows.some(e => e.un === un))) { say(`UN-nummer "${c[2]}" finns inte i tabell A. Hoppas över.`); return; }
+    const kg = c[4] ? csvKg(c[4]) : 0;
+    if (kg === null) say(`vikten "${c[4]}" går inte att läsa. Vikt saknas.`);
+    out.push({ fbet: c[0], fben: c[1], un, cl: c[3], kg: kg || 0 });
+  });
   return out;
 }
+// Svensk Excel sparar ofta CSV i Windows-1252.
+function csvText(buf) { try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1252').decode(buf); } }
 async function importCsv(file) {
-  const out = parseCsv(await file.text());
-  store.set('own', out);
-  toast(`${out.length} artiklar importerade`);
-  render();
+  const bad = [], out = parseCsv(csvText(await file.arrayBuffer()), bad);
+  if (out.length) { store.set('own', out); render(); }
+  const noKg = out.filter(a => !a.kg).length;
+  sheet(`<h2>Import</h2><div class="card"><b class="${out.length ? '' : 'no'}">${out.length ? `${out.length} artiklar importerade.` : 'Inget importerat. Din gamla lista finns kvar.'}</b>${noKg ? `<div>${noKg} artiklar saknar vikt. Du skriver mängden i Räkna.</div>` : ''}<div>Kontrollera vikterna mot kollit.</div></div>`
+    + (bad.length ? `<div class="card"><b class="no">${bad.length} rader att kontrollera</b>${bad.slice(0, 50).map(t => `<div>• ${esc(t)}</div>`).join('')}${bad.length > 50 ? `<div>… och ${bad.length - 50} till.</div>` : ''}</div>` : ''));
 }
 
 const TABN = ['Start', 'Räkna', 'Sammanfattning'];
