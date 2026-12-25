@@ -832,8 +832,8 @@ async function updateApp() {
   toast('Uppdaterar…');
   // Hämta först alla filer från nätet och jämför med filer.json. Offline-kopian ändras bara om allt stämmer. Den tas aldrig bort här.
   const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 60000);
-  // ?u= gör att service worker inte svarar med sin sparade kopia.
-  const get = async f => { const r = await fetch(f + '?u=' + Date.now(), { cache: 'reload', signal: ab.signal }); if (!r.ok || r.headers.get('x-fmadr-cache')) throw new Error(f); return r; };
+  // ?u= gör att service worker inte svarar med sin sparade kopia (se sw.js).
+  const get = async f => { const r = await fetch(f + '?u=' + Date.now(), { cache: 'reload', signal: ab.signal }); if (!r.ok) throw new Error(f); return r; };
   let wait = false;
   try {
     const { files } = await (await get('filer.json')).json();
