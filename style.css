@@ -61,3 +61,6 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 .small,.info-btn,.nod button,.ctl button,.card.item .row button.small,.card.item .qty button,.card.item .qty input{min-height:48px}
 .ctl button,.card.item .qty button,.card.item .qty input{height:48px}.card.item .row button.small,.card.item .qty button,.info-btn{min-width:48px}details.sub summary{padding:14px 10px}
 .card.item .qty input{flex:1 1 84px;min-width:76px}.card.item .qty .muted{min-width:0!important;flex:1 1 60px}
+/* Förbjudet fordon: röd knapp (inte bara färg, även text) */
+.seg button.forb,.ctl .row2 button.forb{background:#7f1d1d;color:#fff;border:2px solid #ef4444}.seg button.forb.on,.ctl .row2 button.forb.on{background:#b91c1c;color:#fff;border-color:#fff}
+.seg button.forb small{display:block;font-size:12px;font-weight:700}.chips.env{flex-wrap:wrap}.chips.env button{min-height:48px;height:48px;font-size:14px;border-radius:12px}
