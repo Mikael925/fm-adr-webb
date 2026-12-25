@@ -182,7 +182,9 @@ function calc() {
   }
   if (level !== 'SPECIAL') {
     const hr = highRisk(adr, level === 'FULL', tankV), h1 = hr.filter(i => i.e.c === '1'), hx = hr.filter(i => i.e.c !== '1');
-    if (h1.length) R(`${unqOf(h1)}: gods med hög riskpotential. Skyddsplan krävs.${mil ? ' Skyddad transport i transportnivå 2–4 enligt H SÄK VapAm motsvarar den.' : ''}`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2' + (level === 'FULL' ? '' : ', 1.1.3.6.2'));
+    if (h1.length && mil && level === 'VALUE') R(`${unqOf(h1)}: SäkI kräver inte skyddsplan vid värdeberäknad mängd. Reglerna för skyddad transport i H SÄK VapAm gäller ändå. Kontrollera dem.`, 'SäkI 13 kap 1 mom 47, kap 2 mom 60');
+    else if (h1.length) R(`${unqOf(h1)}: gods med hög riskpotential. Skyddsplan krävs.${mil ? ' Skyddad transport i transportnivå 2–4 enligt H SÄK VapAm motsvarar den.' : ''}`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2' + (level === 'FULL' ? '' : ', 1.1.3.6.2'));
+    if (h1.length && !mil && level === 'VALUE') R('Id-handling med foto för varje person i fordonet.', 'ADR-S 1.10.1.4, 1.1.3.6.2');
     if (hx.length) R(`${unqOf(hx)}: gods med hög riskpotential. Skyddsplan krävs. Fråga säkerhetsrådgivaren.`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2');
     const c7 = adr.filter(i => i.e.c === '7' && ![...EXC7, '2912'].includes(i.e.un));
     if (level === 'FULL' && c7.length) R(`${unqOf(c7)}: skyddsplan krävs om aktiviteten i ett kolli når gränsvärdet (3000 A2, eller tabell 1.10.3.1.3). Appen vet inte aktiviteten. Kontrollera.`, 'ADR-S 1.10.3.1.3, 1.10.3.2');

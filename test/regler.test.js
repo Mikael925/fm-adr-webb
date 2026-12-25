@@ -348,7 +348,10 @@ test('Gods med hög riskpotential (ADR-S tabell 1.10.3.1.2, 1.10.4)', async () =
   // Tank: 3000 liter, eller 0 men aldrig under 1.1.3.6.3
   assert.equal(hr(`[['1203','',3000]]`, true), ''); assert.equal(hr(`[['1203','',3001]]`, true), '1203'); assert.equal(hr(`[['1202','',9000]]`, true), '');
   assert.equal(hr(`[['1203','',2000],['1170','II',2000]]`, true), '1203,1170'); assert.equal(hr(`[['1017','',20]]`, true), ''); assert.equal(hr(`[['1017','',21]]`, true), '1017');
-  assert.match(req(run, 'MIL', 'VALUE', "[['0081','',1]]"), /Skyddsplan krävs[^]*1\.1\.3\.6\.2/); assert.match(req(run, 'CIV', 'FULL', "[['2915','',1]]"), /3000 A2/);
+  const A = "[['0081','',1]]", mv = req(run, 'MIL', 'VALUE', A), cv = req(run, 'CIV', 'VALUE', A);
+  assert.match(mv, /kräver inte skyddsplan[^]*kap 1 mom 47/); assert.doesNotMatch(mv, /Skyddsplan krävs|Id-handling/); assert.match(req(run, 'MIL', 'FULL', A), /Skyddsplan krävs/);
+  assert.match(cv, /Skyddsplan krävs[^]*1\.1\.3\.6\.2/); assert.match(cv, /Id-handling/); assert.doesNotMatch(cv, /8\.1\.2\.1/);
+  assert.doesNotMatch(req(run, 'CIV', 'VALUE', "[['0012','',1]]"), /Id-handling|Skyddsplan/); assert.match(req(run, 'CIV', 'FULL', "[['2915','',1]]"), /3000 A2/);
 });
 test('Bara gods utanför ADR, och undantagna kollin i klass 7: inga skyltar eller intyg', async () => {
   const run = await app(), a = req(run, 'CIV', 'FULL', "[['1845','',5]]"), b = req(run, 'CIV', 'FULL', "[['2908','',5]]"), mk = () => run(`(m => JSON.stringify(m.txt) + m.full)(marking(calc()))`);
@@ -369,5 +372,5 @@ test('Tank: inga krav om kollin', async () => {
 });
 test('Engelska namn utan radbrytningens bindestreck', () => {
   const d = Object.values(JSON.parse(read('data/en_names.json'))).join('\n');
-  assert.doesNotMatch(d, /[A-Z]-(METHANE|DEHYDE|SILANE|AMINE|ETHYLENE|ETHANE)\b/); assert.match(d, /WATER-REACTIVE/); assert.match(d, /LSA-II/);
+  assert.doesNotMatch(d, /[A-Z]-(NITRAMINE|METHANE|DEHYDE|SILANE|AMINE|ETHYLENE|ETHANE)\b/); assert.match(d, /WATER-REACTIVE/); assert.match(d, /LSA-II/);
 });
