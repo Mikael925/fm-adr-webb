@@ -1,20 +1,48 @@
-"""Skriver tanktillstånd (tk) i data/adr.json från MCF:s Excel "Tabell A och B i del 3" (ADR-S 2027).
+"""Skriver tanktillstånd (tk) och enhet (st) i data/adr.json från MCF:s Excel "Tabell A och B i del 3" (ADR-S 2027).
 tk innehåller A = tankkod i kolumn 12 (tankbil och tankcontainer), U = UN-tankinstruktion i kolumn 10 (bara UN-tank),
-I = förpackningsinstruktion för IBC i kolumn 8. Saknas A och U får ämnet inte transporteras i tank (ADR-S 7.4.1). (M) ensamt i kolumn 10 är bara MEG-container, BK är bulk.
+I = förpackningsinstruktion för IBC i kolumn 8. TU17 och TU40 (kolumn 13) tillåter bara batterifordon och MEG-container: då inget A. Saknas A och U får ämnet inte transporteras i tank (ADR-S 7.4.1). (M) ensamt i kolumn 10 är bara MEG-container, BK är bulk.
+st är enheten i ADR-S 1.1.3.6.3: L = liter (vätska), S = kg netto (fast ämne, kondenserad, kyld eller löst gas), A = kg (föremål utan förpackning),
+G = kärlets vattenvolym i liter (komprimerad eller adsorberad gas, kemikalie under tryck). Saknas st får användaren välja kg eller liter.
 Kör: python3 tools/tank.py tabell.xlsx data/adr.json   (kräver openpyxl)"""
 import json, re, sys
 import openpyxl
 
 norm = lambda s: re.sub(r'[\s–-]', '', str(s or '')).lower()
 
+# Vätska eller fast ämne: förpackningsinstruktion i kolumn 8 (4.1.4), annars namnet.
+P_L = set('P001 LP01 IBC01 IBC02 IBC03 P010 P300 P303 P400 P401 P402 P501 P502 P601 P602 P802 P804'.split())
+P_S = set('P002 LP02 IBC04 IBC05 IBC06 IBC07 IBC08 P403 P404 P406 P409 P411 P503'.split())
+P_A = set('P003 P004 P407 P408 P500 P600 P801 P803 P902 P903 P905 P912'.split())
+UN_L = set('1051 1052 1600 1745 1746 2015 2215 2249 2304 2312 2426 2447 2448 2495 2576 2809 3176 3250 3256 3257'.split())
+UN_S = set('1378 2071 3241 2588 2803 3243 3258 3507'.split())
+UN_A = set('3165 3166 3171'.split())
+UN_FRI = set('1614 3291 3315 3269 3316 3363 3527 3528 3529 3530'.split())  # både och, eller mängden i en maskin: användaren väljer
+
+
+def enhet(r):
+    un, c, cl, namn = str(r[0]).strip(), str(r[2]).strip(), str(r[3] or ''), str(r[1])
+    if c == '1' or c == '7' or un in UN_FRI or (c == '6.2'):
+        return ''
+    if c == '2':
+        return {'1': 'G', '8': 'G', '9': 'G', '2': 'S', '3': 'S', '4': 'S', '5': 'A', '6': 'A'}.get(cl[0], '')
+    if un == '1381': return 'S' if 'TORR' in namn else ''
+    p = set(re.findall(r'(?:LP|IBC|P)\d+', str(r[9] or '')))
+    if un in UN_L: return 'L'
+    if un in UN_S: return 'S'
+    if un in UN_A or p & P_A: return 'A'
+    flyt, fast = re.search(r'FLYTANDE|VÄTSKA', namn, re.I), re.search(r'\bFAST[A]?\b', namn, re.I)
+    if un in ('3375', '3343', '3357') or p & {'P520', 'P099'}: return 'L' if flyt else 'S' if fast or 'PENTAERYTRIT' in namn else ''
+    lq, so = bool(p & P_L), bool(p & P_S)
+    return 'L' if lq and not so else 'S' if so and not lq else ''
+
 
 def main(xlsx, path):
     excel = {}
     for r in list(openpyxl.load_workbook(xlsx, read_only=True)['Tabell A'].iter_rows(values_only=True))[4:]:
         if r[0]:
-            adr = re.match(r'(?:[LS]\d+(?:,\d+)?|[LS]G|[PCR](?:x|\d+))[A-Z]{2}', str(r[14] or '').strip())
+            adr = re.match(r'(?:[LS]\d+(?:,\d+)?|[LS]G|[PCR](?:x|\d+))[A-Z]{2}', str(r[14] or '').strip()) and not re.search(r'TU(17|40)\b', str(r[15] or ''))
             un = re.match(r'T\d+\b', str(r[12] or '').strip())
-            excel.setdefault(str(r[0]).strip(), []).append((r, ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
+            excel.setdefault(str(r[0]).strip(), []).append((r, enhet(r), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
     doc = json.load(open(path, encoding='utf-8'))
     left = {un: list(v) for un, v in excel.items()}
     for e in doc['rows']:
@@ -22,12 +50,15 @@ def main(xlsx, path):
         key = lambda r: (norm(r[3]) == norm(e['cl']), norm(r[4]) == norm(e['pg']), norm(r[5]) == norm(e['lab']), norm(r[1]) == norm(e['sv']))
         cand = left[e['un']]
         best = max(cand, key=lambda x: sum(w * k for w, k in zip((8, 8, 8, 4), key(x[0]))))
-        if len({t for _, t in excel[e['un']]}) > 1:
-            print('flera svar', e['un'], e['cl'], e['pg'], e['lab'], repr(e['sv'][:70]), '->', repr(str(best[0][1])[:70]), best[1] or 'nej', key(best[0]))
+        if len({(s, t) for _, s, t in excel[e['un']]}) > 1:
+            print('flera svar', e['un'], e['cl'], e['pg'], e['lab'], repr(e['sv'][:70]), '->', repr(str(best[0][1])[:70]), best[1:], key(best[0]))
         cand.remove(best)
         e.pop('tk', None)
+        if best[2]:
+            e['tk'] = best[2]
+        e.pop('st', None)
         if best[1]:
-            e['tk'] = best[1]
+            e['st'] = best[1]
     assert not any(left.values()), 'Rader i Excel saknas i appen'
     doc['tank'] = True
     json.dump(doc, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
