@@ -1,8 +1,9 @@
-"""Skriver tanktillstånd (tk) och enhet (st) i data/adr.json från MCF:s Excel "Tabell A och B i del 3" (ADR-S 2027).
+"""Skriver tanktillstånd (tk), enhet (st), övervakning (ov) och tekniskt namn (tn) i data/adr.json från MCF:s Excel "Tabell A och B i del 3" (ADR-S 2027).
 tk innehåller A = tankkod i kolumn 12 (tankbil och tankcontainer), U = UN-tankinstruktion i kolumn 10 (bara UN-tank),
 I = förpackningsinstruktion för IBC i kolumn 8. TU17 och TU40 (kolumn 13) tillåter bara batterifordon och MEG-container: då inget A. Saknas A och U får ämnet inte transporteras i tank (ADR-S 7.4.1). (M) ensamt i kolumn 10 är bara MEG-container, BK är bulk.
 st är enheten i ADR-S 1.1.3.6.3: L = liter (vätska), S = kg netto (fast ämne, kondenserad, kyld eller löst gas), A = kg (föremål utan förpackning),
 G = kärlets vattenvolym i liter (komprimerad eller adsorberad gas, kemikalie under tryck). Saknas st får användaren välja kg eller liter.
+ov är S-koden för övervakning (S14–S24, kolumn 19, ADR-S 8.5). tn = 1: tekniskt namn krävs (särbestämmelse 274 eller 318, kolumn 6, ADR-S 3.1.2.8).
 Kör: python3 tools/tank.py tabell.xlsx data/adr.json   (kräver openpyxl)"""
 import json, re, sys
 import openpyxl
@@ -36,13 +37,22 @@ def enhet(r):
     return 'L' if lq and not so else 'S' if so and not lq else ''
 
 
+def overv(r):
+    m = re.search(r'\bS(1[4-9]|2[0-4])\b', str(r[21] or ''))
+    return int(m.group(1)) if m else 0
+
+
+def tekn(r):
+    return 1 if re.search(r'\b(274|318)\b', str(r[6] or '')) else 0
+
+
 def main(xlsx, path):
     excel = {}
     for r in list(openpyxl.load_workbook(xlsx, read_only=True)['Tabell A'].iter_rows(values_only=True))[4:]:
         if r[0]:
             adr = re.match(r'(?:[LS]\d+(?:,\d+)?|[LS]G|[PCR](?:x|\d+))[A-Z]{2}', str(r[14] or '').strip()) and not re.search(r'TU(17|40)\b', str(r[15] or ''))
             un = re.match(r'T\d+\b', str(r[12] or '').strip())
-            excel.setdefault(str(r[0]).strip(), []).append((r, enhet(r), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
+            excel.setdefault(str(r[0]).strip(), []).append((r, (enhet(r), overv(r), tekn(r)), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
     doc = json.load(open(path, encoding='utf-8'))
     left = {un: list(v) for un, v in excel.items()}
     for e in doc['rows']:
@@ -56,9 +66,10 @@ def main(xlsx, path):
         e.pop('tk', None)
         if best[2]:
             e['tk'] = best[2]
-        e.pop('st', None)
-        if best[1]:
-            e['st'] = best[1]
+        for k, v in zip(('st', 'ov', 'tn'), best[1]):
+            e.pop(k, None)
+            if v:
+                e[k] = v
     assert not any(left.values()), 'Rader i Excel saknas i appen'
     doc['tank'] = True
     json.dump(doc, open(path, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
