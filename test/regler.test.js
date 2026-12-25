@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(r
 async function app() {
   const mem = {}, el = () => ({ style: {}, classList: { add() {}, remove() {}, contains() {}, toggle() {} }, remove() {}, innerHTML: '' }), els = {};
   const ctx = vm.createContext({
-    console, setTimeout: () => 0, clearTimeout() {}, navigator: { userAgent: 'test' }, location: {}, window: { scrollTo() {} },
+    console, TextDecoder, setTimeout: () => 0, clearTimeout() {}, navigator: { userAgent: 'test' }, location: {}, window: { scrollTo() {} },
     localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } },
     document: { body: { ...el(), appendChild() {} }, querySelector: s => (els[s] ??= el()), querySelectorAll: () => [], createElement: el, addEventListener() {} },
     fetch: async f => ({ ok: true, json: async () => JSON.parse(read(f)), text: async () => read(f) }),
@@ -13,7 +13,7 @@ async function app() {
   vm.runInContext(read('app.js'), ctx);
   const run = code => vm.runInContext(code, ctx);
   while (!run('DB && DB.en')) await new Promise(r => setImmediate(r));
-  run(`function last(mode, level, rows) { S.mode = mode; S.level = level; S.tank = false; S.veh = 'truck';
+  run(`function last(mode, level, rows) { S.mode = mode; S.level = level; S.veh = 'truck';
     S.items = rows.map(([un, v, qty, x]) => ({ id: DB.rows.find(e => e.un === un && (!v || e.cl === v || e.pg === v)).id, qty, name: '', pcs: 0, kgpc: 0, ...x })); return calc(); }
     const formText = () => dgForm('sv').flat().map(o => o.t).filter(Boolean).join('|');`);
   return run;
@@ -124,4 +124,253 @@ test('APK: filen i apk.json finns och är rätt', async () => {
   assert.equal(require('crypto').createHash('sha256').update(f).digest('hex'), j.sha256);
   assert.ok(run('apkBox()').includes(`href="apk/FM-ADR-v${j.version}.apk"`));
   assert.ok(!run('APK = null; apkBox()').includes('href='));
+});
+
+// ---------- Fordonssidan ----------
+const DIESEL = "['1202','',5000]", BENSIN = "['1203','',5000]";
+const onVeh = (run, v, rows, mode = 'MIL', level = 'FULL') => JSON.parse(run(`(() => { last('${mode}','${level}',[${rows}]); S.veh = '${v}'; const r = calc(), m = marking(r); return JSON.stringify({ over: r.over, stop: r.stop, k: r.block && r.block.k, warn: r.warn.map(w => w.t).join('|'), req: r.req.map(w => w.t).join('|'), m, txt: m.txt.map(x => x[0]).join('|'), html: viewSummary(), svg: vehSvg(m) }); })()`));
+const btn = (html, v) => html.match(new RegExp(`data-v="${v}" class="([^"]*)"`))[1];
+test('Tank: ammunition är förbjuden, röd knapp, röd bild och ingen PDF (ADR-S 7.4.1)', async () => {
+  const run = await app();
+  for (const mode of ['MIL', 'CIV']) for (const v of ['tank', 'tankc', 'fobu']) {
+    const x = onVeh(run, v, "['0007','',10]", mode);
+    assert.equal(x.k, 'tank'); assert.ok(x.over); assert.ok(x.stop); assert.match(x.txt, /^FÖRBJUDET/); assert.match(x.svg, /#b91c1c/); assert.doesNotMatch(x.svg, /\?</);
+    for (const b of ['tank', 'tankc', 'fobu']) assert.match(btn(x.html, b), /forb/);
+    for (const b of ['van', 'truck', 'trailer', 'hook']) assert.doesNotMatch(btn(x.html, b), /forb/);
+  }
+  assert.equal(onVeh(run, 'truck', "['0007','',10]").k, null);
+  assert.equal(onVeh(run, 'tank', DIESEL).k, null);
+});
+test('Tank: tankkod för tankbil, tankkod eller UN-tank för tankcontainer', async () => {
+  const run = await app();
+  assert.equal(onVeh(run, 'tank', "['0332','',10]", 'CIV').k, 'tank'); assert.equal(onVeh(run, 'tankc', "['0332','',10]", 'CIV').k, null);
+  assert.equal(onVeh(run, 'tank', "['0331','',10]", 'CIV').k, null);
+  assert.equal(onVeh(run, 'tankc', "['1040','',10]", 'CIV').k, 'tank'); // bara MEG-container
+  assert.equal(run(`DB.rows.filter(e => !/[AU]/.test(e.tk || '')).length`), 760);
+  assert.equal(run(`DB.rows.filter(e => e.c === '1' && /[AU]/.test(e.tk || '')).map(e => e.un).join()`), '0331,0332');
+});
+test('FoBu: skylt utan siffror, UN och etikett på varje IBC, inga storetiketter (SäkI 13 mom 120, 123)', async () => {
+  const run = await app(), x = onVeh(run, 'fobu', DIESEL);
+  assert.equal(x.k, null); assert.equal(x.m.front.length, 0); assert.equal(x.m.plc.length, 0); assert.deepEqual(x.m.ibc, [{ un: '1202', l: ['3', 'M'] }]);
+  assert.match(x.svg, /UN 1202/); assert.match(x.req, /behörighet för tank/);
+  assert.deepEqual(onVeh(run, 'fobu', "['1170','II',5]").m.ibc[0].l, ['3']);
+});
+test('Orange skylt på tank (ADR-S 5.3.2.1.3, 5.3.2.1.6)', async () => {
+  const run = await app();
+  assert.deepEqual(onVeh(run, 'tank', DIESEL).m.front, ['30', '1202']);
+  assert.deepEqual(onVeh(run, 'tank', DIESEL + ',' + BENSIN).m.front, ['33', '1203']);
+  assert.deepEqual(onVeh(run, 'tank', BENSIN + ",['3475','',10]").m.front, ['33', '3475']);
+  assert.match(onVeh(run, 'tank', DIESEL + ',' + BENSIN).txt, /facket bredvid/);
+  const x = onVeh(run, 'tank', DIESEL + ",['1170','II',10]"); assert.equal(x.m.front.length, 0); assert.deepEqual(x.m.side, [['30', '1202'], ['33', '1170']]);
+  // Samma UN-nummer med två farlighetsnummer är inte "ett enda" (5.3.2.1.6)
+  assert.equal(onVeh(run, 'tank', "['1170','II',10],['1170','III',10]").m.side.length, 2);
+});
+test('Alla skyltar och storetiketter ritas', async () => {
+  const run = await app();
+  const x = onVeh(run, 'tankc', "['1170','II',9],['1202','',9],['1789','II',9],['1824','II',9],['2794','',9]".replace(",['2794','',9]", ''));
+  for (const un of ['1170', '1202', '1789', '1824']) assert.ok(x.svg.includes(`>${un}<`), un);
+  assert.match(onVeh(run, 'hook', "['1203','',9],['1789','II',9],['1845','',9],['3480','',9],['1075','',9]").svg, /scale/);
+});
+test('Miljömärke (ADR-S 5.3.6.1, SäkI 13 mom 124)', async () => {
+  const run = await app();
+  assert.ok(onVeh(run, 'tank', BENSIN).m.plc.includes('M')); assert.ok(!onVeh(run, 'tank', "['1170','II',5]").m.plc.includes('M'));
+  assert.ok(onVeh(run, 'tank', "['1170','II',5000,{env:true}]").m.plc.includes('M'));
+  assert.ok(onVeh(run, 'hook', "['3082','',5]").m.plc.includes('M'));
+  assert.ok(!onVeh(run, 'truck', BENSIN).m.plc.includes('M')); // ingen storetikett, inget märke på fordonet
+  run(`last('MIL','FULL',[['1203','',5]])`); assert.match(run('formText()'), /MILJÖFARLIGT/);
+  run(`last('MIL','FULL',[['1202','',5]])`); assert.match(run('formText()'), /MILJÖFARLIGT/); run(`last('MIL','FULL',[['1170','II',5]])`); assert.doesNotMatch(run('formText()'), /MILJÖFARLIGT/);
+});
+test('Storetikett 9 och 7D (ADR-S 5.3.1.1.3, 5.3.1.1.4), sekundärfara i klass 1', async () => {
+  const run = await app();
+  assert.deepEqual(onVeh(run, 'hook', "['3480','',5]").m.plc, ['9']);
+  assert.deepEqual(onVeh(run, 'truck', "['2915','',5]").m.plc, ['7D']);
+  assert.deepEqual(onVeh(run, 'truck', "['3327','',5]").m.plc, ['7D']);
+  assert.deepEqual(onVeh(run, 'truck', "['2908','',5]").m.plc, []);
+  run(`last('MIL','FULL',[['0015','',5]]); S.items[0].id = DB.rows.find(e => e.un === '0015' && e.lab === '1 +8').id`);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(marking(calc()).plc)')).slice(1), ['8']);
+});
+test('Förbjuden samlastning och för mycket explosivt: rött och ingen PDF', async () => {
+  const run = await app();
+  for (const v of ['van', 'truck', 'hook']) { const x = onVeh(run, v, "['0007','',5],['1202','',50]"); assert.equal(x.k, 'mix'); assert.ok(x.over); assert.ok(x.stop); assert.match(btn(x.html, v), /forb/); assert.doesNotMatch(btn(x.html, 'trailer'), /forb/); }
+  const y = onVeh(run, 'trailer', "['0004','',16001]"); assert.equal(y.k, 'ex'); assert.ok(y.stop); assert.ok(y.over);
+  assert.equal(onVeh(run, 'trailer', "['0004','',16000]").k, null);
+});
+test('Bil + släp: lasten delas (SäkI 13 mom 54, ADR-S 7.5.2.1), en godsdeklaration per fordon (5.4.1.4.2)', async () => {
+  const run = await app(), x = onVeh(run, 'trailer', "['0007','',5],['1202','',50]");
+  assert.equal(x.k, null); assert.equal(x.stop, ''); assert.match(x.warn, /Dela lasten.*Bil: UN 0007\. Släp: UN 1202/); assert.doesNotMatch(x.warn, /FÖRBJUDET/);
+  assert.deepEqual(x.m.parts, [['1.2F'], []]);
+  const pages = JSON.parse(run(`JSON.stringify(dgForm('sv').map(p => p.map(o => o.t).filter(Boolean).join('|')))`));
+  assert.equal(pages.length, 2); assert.match(pages[0], /UN 0007/); assert.doesNotMatch(pages[0], /UN 1202/); assert.match(pages[1], /UN 1202/); assert.doesNotMatch(pages[1], /UN 0007/);
+  // Tre grupper som alla är förbjudna med varandra går inte att dela på två fordon
+  assert.equal(onVeh(run, 'trailer', "['0007','',5],['0004','',5],['1202','',50]").k, 'mix');
+});
+test('Fel nivå: inget påstående om att skyltar inte behövs', async () => {
+  const run = await app();
+  for (const v of ['tank', 'tankc', 'fobu']) { const x = onVeh(run, v, DIESEL.replace('5000', '100'), 'MIL', 'VALUE'); assert.ok(x.over); assert.doesNotMatch(x.txt + x.req, /Inga orange skyltar/); assert.match(x.txt, /Välj ADR fullt/); }
+  assert.match(onVeh(run, 'truck', "['1202','',100]", 'MIL', 'VALUE').txt, /Inga orange skyltar/);
+});
+
+test('A1: fordon och 7,5 t sparas', async () => {
+  const run = await app();
+  run(`S.veh = 'tank'; S.heavy = true; save()`); assert.equal(run(`store.get('veh') + store.get('heavy')`), 'tanktrue');
+});
+
+test('A9 B13 B14: import av egen lista', async () => {
+  const run = await app(), csv = 'fbet;fben;un;klass;kg\nM1;"Deg; ""typ A""";0081;1.1D;1 200,5\nM2;Okänd;9999;3;1\nM3;Minus;1203;3;-3\n';
+  for (const [a, b] of [['1 200,5', 1200.5], ['1\u00a0200,5', 1200.5], ['1.200,5', 1200.5], ['1,200.5', 1200.5], ['0.0435', 0.0435], ['0,5', 0.5], ['5g', 0.005], ['5 kg', 5], ['-3', null], ['abc', null], ['1.2.3', null]]) assert.equal(run(`csvKg(${JSON.stringify(a)})`), b, a);
+  const r = JSON.parse(run(`(() => { const bad = [], o = parseCsv(${JSON.stringify(csv)}, bad); return JSON.stringify({ o, bad }); })()`));
+  assert.equal(r.o.length, 2); assert.deepEqual(r.o[0], { fbet: 'M1', fben: 'Deg; "typ A"', un: '0081', cl: '1.1D', kg: 1200.5 }); assert.equal(r.o[1].kg, 0); assert.equal(r.bad.length, 2);
+  assert.equal(run('csvText(new Uint8Array([246, 118, 110]).buffer)'), 'övn');
+  assert.equal(run('AMKAT.length'), read('data/amkat.csv').trim().split('\n').length - 1);
+});
+test('filer.json stämmer med alla filer och med VERSION (kör: node tools/filer.mjs)', () => {
+  const { version, files } = JSON.parse(read('filer.json')), v = read('app.js').match(/VERSION = '([^']+)'/)[1];
+  assert.equal(version, v); assert.equal(JSON.parse(read('data/adr.json')).app, v);
+  const want = [...read('sw.js').match(/FILES = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(f => f !== './').concat('sw.js');
+  assert.deepEqual(Object.keys(files).sort(), want.sort());
+  for (const [f, h] of Object.entries(files)) assert.equal(h, require('crypto').createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex'), f);
+});
+test('Enhet följer ADR-S 1.1.3.6.3: liter, kg eller kärlvolym', async () => {
+  const run = await app(), u = (un, v = '') => run(`last('CIV','FULL',[['${un}','${v}',5]]); unitShort(calc().items[0])`);
+  for (const un of ['1203', '1790', '1830', '2014', '2015', '3082', '1744']) assert.equal(u(un), 'l', un);
+  for (const un of ['1942', '1402', '1005', '1017', '1073', '1001', '1965', '3077', '2588', '1350']) assert.equal(u(un), 'kg', un);
+  for (const un of ['1950', '3480', '2794', '3473', '1331']) assert.equal(u(un), 'kg', un);
+  for (const un of ['1066', '1072', '1002', '3500', '3511']) assert.equal(u(un), 'l (kärlvolym)', un);
+  assert.match(run(`last('CIV','FULL',[['1790','II',5]]); formText()`), /\|5 l\|/);
+  assert.match(run(`last('CIV','FULL',[['3316','',5]]); formText()`), /5 \(kg eller l\?\)/);
+  assert.match(run(`dgMiss(calc()).join()`), /UN 3316: välj kg eller liter/);
+  assert.match(run(`last('CIV','FULL',[['3316','',5,{st:'L'}]]); formText()`), /\|5 l\|/);
+});
+test('TU17 och TU40: inte tankbil eller tankcontainer', async () => {
+  const run = await app();
+  for (const un of ['1001', '1076', '1081']) for (const v of ['tank', 'tankc']) assert.ok(run(`last('CIV','FULL',[['${un}','',5]]); tankBad(calc().items,'${v}').length`), un + v);
+  assert.equal(run(`last('CIV','FULL',[['1067','',5]]); [tankBad(calc().items,'tank').length, tankBad(calc().items,'tankc').length].join()`), '1,0');
+});
+test('Flera drivmedel i tank: tankfack ska stå i godsdeklarationen (ADR-S 5.4.1.1.13)', async () => {
+  const run = await app();
+  assert.match(run(`last('CIV','FULL',[['1202','',5],['1203','',5]]); S.veh='tank'; dgMiss(calc()).join()`), /tankfack/);
+  assert.match(run(`S.items.forEach((i,k)=>i.fack='fack '+(k+1)); dgMiss(calc()).filter(x => /tankfack/.test(x[0])).length + formText()`), /^0[^]*tankfack: fack 1[^]*tankfack: fack 2/);
+});
+test('Antal st blir aldrig decimal', async () => {
+  const run = await app();
+  assert.equal(run(`(i => { setPcs(i); return i.pcs; })({ qty: 500, kgpc: 3 })`), 0);
+  assert.equal(run(`(i => { setPcs(i); return i.pcs; })({ qty: 0.3, kgpc: 0.1 })`), 3);
+});
+
+const req = (run, mode, level, rows, v = 'truck') => run(`last('${mode}','${level}',${rows}); S.veh = '${v}'; calc().req.map(q => q.t + ' [' + q.s + ']').join('|')`);
+test('Övervakning (ADR-S 8.4.1, 8.5 S1(6), S14–S24)', async () => {
+  const run = await app(), W = /Övervaka uppställt fordon/;
+  assert.match(req(run, 'CIV', 'FULL', "[['0081','',1]]"), /över 0 kg/);
+  assert.match(req(run, 'CIV', 'VALUE', "[['0081','',1]]"), W); // gäller också vid 1.1.3.6
+  assert.doesNotMatch(req(run, 'CIV', 'FULL', "[['0336','',50]]"), W); assert.match(req(run, 'CIV', 'FULL', "[['0336','',50.1]]"), /över 50 kg/);
+  assert.match(req(run, 'CIV', 'FULL', "[['0456','',1]]"), /över 0 kg/); // 1.4S i listan
+  assert.match(req(run, 'CIV', 'FULL', "[['0336','',1],['0081','',1]]"), /över 0 kg/); // lägsta gränsen gäller hela lasten
+  assert.match(req(run, 'CIV', 'FULL', "[['1017','',1]]"), /S14/);
+  assert.doesNotMatch(req(run, 'CIV', 'FULL', "[['1203','',3001]]"), W); assert.match(req(run, 'CIV', 'FULL', "[['1203','',3001]]", 'tank'), /S20/);
+  assert.match(req(run, 'MIL', 'VALUE', "[['0012','',1]]"), /ammunition/);
+});
+test('Förare, utrustning och fordon vid ADR fullt', async () => {
+  const run = await app(), b = q => req(run, 'CIV', 'FULL', q), m = q => req(run, 'MIL', 'FULL', q);
+  assert.match(b("[['0081','',1]]"), /behörighet för klass 1/); assert.doesNotMatch(b("[['0012','',1]]"), /behörighet för klass 1/); assert.match(m("[['0012','',1]]"), /behörighet för klass 1/);
+  assert.match(b("[['2915','',1]]"), /behörighet för klass 7/); assert.doesNotMatch(b("[['2908','',1]]"), /behörighet för klass 7/);
+  assert.match(m("[['0081','',1]]"), /dieselmotor/); assert.match(req(run, 'MIL', 'VALUE', "[['0081','',1]]"), /presenning/);
+  assert.doesNotMatch(b("[['0081','',1]]"), /ögonsköljning|Skyffel|Flykt/); assert.doesNotMatch(b("[['1965','',1]]"), /ögonsköljning|Skyffel|Flykt/);
+  assert.match(b("[['1203','',1]]"), /ögonsköljning[^]*Skyffel/); assert.match(b("[['1017','',1]]"), /Flykt/); assert.doesNotMatch(b("[['1942','III',1]]"), /Skyffel/);
+});
+test('Tunnelkod för hela lasten (ADR-S 8.6.3.2, 8.6.4)', async () => {
+  const run = await app(), t = (rows, v = 'truck') => run(`last('CIV','FULL',${rows}); S.veh='${v}'; (x => x && x.code + ' ' + x.ban)(tunnelOf(calc().items, S.veh === 'tank'))`);
+  assert.equal(t("[['1203','',1]]"), 'D/E E'); assert.equal(t("[['1203','',1]]", 'tank'), 'D/E D och E');
+  assert.equal(t("[['0081','',1000]]"), 'B1000C C, D och E'); assert.equal(t("[['0081','',1001]]"), 'B1000C B, C, D och E');
+  assert.equal(t("[['0161','',3000]]"), 'C5000D D och E'); // exemplet i ADR-S 8.6.4 Anm 1
+  assert.equal(t("[['1203','',1],['0161','',1]]"), 'C5000D D och E');
+  assert.match(run(`last('CIV','FULL',[['3082','',1]]); calc().warn.map(w => w.t).join()`), /Ingen tunnelrestriktion/);
+});
+test('Gods utan kategori, gods utanför ADR och borttagna rader', async () => {
+  const run = await app();
+  assert.match(run(`last('CIV','VALUE',[['3166','',1]]); calc().reason`), /saknar transportkategori/);
+  assert.equal(run(`last('CIV','VALUE',[['1845','',0],['1203','',10]]); calc().over`), false);
+  assert.equal(run(`last('CIV','FULL',[['0503','',1],['1327','',1]]); calc().mix.conf.length`), 0);
+  assert.match(run(`last('CIV','FULL',[['1845','',5]]); calc().stop`), /omfattas inte/);
+  assert.doesNotMatch(run(`last('CIV','FULL',[['1845','',5],['1203','',5]]); formText()`), /UN 1845/);
+  assert.equal(run(`last('CIV','FULL',[['0081','',1],['3541','',1]]); calc().mix.filter(x => x.bad).length`), 0);
+  assert.match(run(`calc().mix.map(x => x.t).join()`), /beror på innehållet/);
+  assert.ok(run(`last('CIV','VALUE',[['1203','',1]]); S.items.push({ id: 'finns-inte', qty: 5, name: 'Gammal' }); calc().over && /Ta bort/.test(calc().stop) && /Gammal/.test(viewRakna())`));
+  assert.ok(run(`viewSummary().length > 100 && last('MIL','FULL',[['0004','',1]]).stop === ''`));
+});
+test('Speciell tillämpning: syfte och 60 liter (SäkI kap 1 mom 41, 43)', async () => {
+  const run = await app(), w = q => run(`last('MIL','SPECIAL',[['1202','',${q}]]); calc().warn.map(x => x.t).join('\\n')`);
+  assert.match(w(61), /C gäller inte/); assert.doesNotMatch(w(60), /C gäller inte/); assert.match(w(1), /A inte användas/);
+});
+test('Civil: FoBu är IBC-kolli, tank är det inte', async () => {
+  const run = await app();
+  assert.equal(run(`last('CIV','VALUE',[['1202','',900]]); S.veh='fobu'; calc().over`), false);
+  assert.equal(run(`last('MIL','VALUE',[['1202','',900]]); S.veh='fobu'; calc().over`), true);
+  assert.equal(run(`last('CIV','VALUE',[['1202','',900]]); S.veh='tank'; calc().over`), true);
+  for (const v of ['fobu', 'tank', 'tankc', 'hook', 'trailer', 'truck']) for (const l of ['FULL', 'VALUE']) assert.doesNotMatch(run(`last('CIV','${l}',[['1202','',900],['0081','',1]]); S.veh='${v}'; JSON.stringify([marking(calc()).txt, calc().req, calc().warn, calc().src])`), /SäkI/, v + l);
+});
+test('EX bara vid ADR fullt, UN 0336 har lättnad (särbestämmelse 651)', async () => {
+  const run = await app();
+  assert.equal(run(`exCard(last('CIV','VALUE',[['0081','',5]]))`), ''); assert.match(run(`exCard(last('CIV','FULL',[['0081','',5]]))`), /EX\/II/);
+  assert.match(run(`exCard(last('CIV','FULL',[['0336','',3000]]))`), /krävs inte/); assert.doesNotMatch(run(`exCard(last('CIV','FULL',[['0336','',3001]]))`), /krävs inte/);
+});
+test('Godsdeklaration: namn, tekniskt namn, klass (ADR-S 3.1.2.2, 3.1.2.8.1, 5.4.1.1.1)', async () => {
+  const run = await app(), miss = () => run(`dgMiss(calc()).map(x => x[0]).join('\\n')`);
+  run(`last('CIV','FULL',[['1202','',5]])`); assert.match(miss(), /välj ett namn/); assert.match(miss(), /Avsändarens/);
+  run(`S.items[0].nm = { sv: 'DIESELOLJA' }`); assert.doesNotMatch(miss(), /välj ett namn/); assert.match(run('formText()'), /UN 1202 DIESELOLJA, 3, FG III/);
+  run(`last('CIV','FULL',[['1993','III',5]])`); assert.match(miss(), /tekniska namnet/); assert.match(run('formText()'), /…/);
+  run(`S.items[0].tech = 'innehåller xylen'`); assert.match(run('formText()'), /N\.O\.S\. \(innehåller/); assert.doesNotMatch(miss(), /tekniska/);
+  assert.equal(run(`docLab(DB.rows.find(e => e.un === '3480'))`), '9'); assert.equal(run(`docLab(DB.rows.find(e => e.un === '2915'))`), '7'); assert.equal(run(`docLab(DB.rows.find(e => e.un === '1017'))`), '2.3 (5.1, 8)');
+  assert.equal(run(`nameOpts(DB.rows.find(e => e.un === '0009'), 'sv')`), null); assert.equal(run(`nameOpts(DB.rows.find(e => e.un === '2911'), 'en').length`), 2);
+  // Varje val ska börja som ett helt namn, inte som ett fragment
+  assert.equal(run(`['sv','en'].flatMap(l => DB.rows.flatMap(e => nameOpts(e, l) || [])).filter(n => n.length < 3 || /^(GUL|UTAN |MED |LÖSNING|SUSPENSION|GEL|YELLOW|WITH|IN |UNDER|NATURLIGT|UTARMAT|VEGETABLE|CUTTINGS|HYDRAULIC|DESENSI|OKÄNSLIG)/.test(n)).join('|')`), '');
+});
+test('Sökning: handelsnamn, klass och okända namn', async () => {
+  const run = await app(), s = q => run(`searchAdr('${q}').map(e => e.un)[0] + ''`);
+  assert.equal(s('Aspen'), '1203'); assert.equal(s('E85'), '3475'); assert.equal(s('HVO100'), '1202'); assert.equal(s('AdBlue'), 'undefined');
+  assert.ok(run(`searchAdr('klass 3').length && searchAdr('klass 3').every(e => e.c === '3')`)); assert.ok(run(`searchAdr('klass 1.4').every(e => e.cl.startsWith('1.4'))`));
+  assert.match(run(`S.q = 'xyzzy'; viewSearch()`), /inte att ämnet är ofarligt/); assert.match(run(`S.q = 'motorolja'; viewSearch()`), /vet inte/);
+});
+test('SäkI-källor anger alltid kapitel', () => {
+  for (const f of ['app.js', 'data/info.json']) assert.doesNotMatch(read(f), /SäkI 13 mom/, f);
+});
+
+test('Rökförbud, motor och id-handling för allt farligt gods (ADR-S 8.3.5, 8.3.6, 8.1.2.1 d)', async () => {
+  const run = await app(), B = "[['1203','',5]]";
+  assert.match(req(run, 'CIV', 'FULL', B), /Rök inte[^]*8\.3\.5/); assert.match(req(run, 'CIV', 'VALUE', B), /Rök inte/); assert.match(req(run, 'MIL', 'SPECIAL', B), /15 m/);
+  assert.match(req(run, 'CIV', 'FULL', B), /Stäng av motorn/); assert.doesNotMatch(req(run, 'CIV', 'VALUE', B), /Stäng av motorn|Id-handling/); assert.match(req(run, 'CIV', 'FULL', B), /Id-handling/);
+});
+test('Gods med hög riskpotential (ADR-S tabell 1.10.3.1.2, 1.10.4)', async () => {
+  const run = await app(), hr = (rows, tank, full = true) => run(`last('CIV','FULL',${rows}); highRisk(act(calc().items), ${full}, ${!!tank}).map(i => i.e.un).join()`);
+  // Kollin: 0 kg-raderna, inte fotnot b
+  for (const u of ['0081', '0456', '1017', '2059', '1310', '1614', '2814', '3549']) assert.equal(hr(`[['${u}','',1]]`), u, u);
+  for (const u of ['0012', '0336', '1203', '1965', '1873', '1942', '1950', '2908', '1748']) assert.equal(hr(`[['${u}','',9000]]`), '', u);
+  assert.equal(hr(`[['0081','',1],['1017','',1]]`, false, false), '0081'); // 1.1.3.6: bara klass 1
+  // Tank: 3000 liter, eller 0 men aldrig under 1.1.3.6.3
+  assert.equal(hr(`[['1203','',3000]]`, true), ''); assert.equal(hr(`[['1203','',3001]]`, true), '1203'); assert.equal(hr(`[['1202','',9000]]`, true), '');
+  assert.equal(hr(`[['1203','',2000],['1170','II',2000]]`, true), '1203,1170'); assert.equal(hr(`[['1017','',20]]`, true), ''); assert.equal(hr(`[['1017','',21]]`, true), '1017');
+  const A = "[['0081','',1]]", mv = req(run, 'MIL', 'VALUE', A), cv = req(run, 'CIV', 'VALUE', A);
+  assert.match(mv, /kräver inte skyddsplan[^]*kap 1 mom 47/); assert.doesNotMatch(mv, /Skyddsplan krävs|Id-handling/); assert.match(req(run, 'MIL', 'FULL', A), /Skyddsplan krävs/);
+  assert.match(cv, /Skyddsplan krävs[^]*1\.1\.3\.6\.2/); assert.match(cv, /Id-handling/); assert.doesNotMatch(cv, /8\.1\.2\.1/);
+  assert.doesNotMatch(req(run, 'CIV', 'VALUE', "[['0012','',1]]"), /Id-handling|Skyddsplan/); assert.match(req(run, 'CIV', 'FULL', "[['2915','',1]]"), /3000 A2/);
+});
+test('Bara gods utanför ADR, och undantagna kollin i klass 7: inga skyltar eller intyg', async () => {
+  const run = await app(), a = req(run, 'CIV', 'FULL', "[['1845','',5]]"), b = req(run, 'CIV', 'FULL', "[['2908','',5]]"), mk = () => run(`(m => JSON.stringify(m.txt) + m.full)(marking(calc()))`);
+  assert.doesNotMatch(a, /skylt fram|ADR-intyg|Brandsläckare/); assert.doesNotMatch(b, /Orange skylt|Skriftliga|ADR-intyg \[|ska ha/); assert.match(b, /ADR-intyg krävs inte[^]*Rök inte/);
+  assert.match(mk(), /inga orange skyltar.*false/); run(`last('CIV','FULL',[['1845','',5]])`); assert.match(mk(), /omfattas inte.*false/);
+  assert.match(req(run, 'CIV', 'FULL', "[['2908','',5],['1203','',5]]"), /Orange skylt[^]*Skriftliga[^]*ADR-intyg/);
+});
+test('S-koder i kolumn 19: lampa, jordning, temperatur, uppehåll', async () => {
+  const run = await app(), f = (q, v, l = 'FULL') => req(run, 'CIV', l, q, v);
+  assert.match(f("[['1203','',5]]", 'truck', 'VALUE'), /S2\(1\)/); assert.doesNotMatch(f("[['1203','',5]]", 'tank'), /S2\(1\)/); assert.match(f("[['1203','',5]]", 'tank'), /Jorda/);
+  assert.match(f("[['3112','',5]]", 'truck', 'VALUE'), /S4/); assert.match(f("[['3112','',5]]"), /S9/); assert.doesNotMatch(f("[['3112','',5]]", 'truck', 'VALUE'), /S9/);
+  assert.doesNotMatch(f("[['3224','',2000]]"), /S8/); assert.match(f("[['3224','',2001]]"), /S8/); assert.match(f("[['1614','',5]]"), /S10/);
+});
+test('Tank: inga krav om kollin', async () => {
+  const run = await app();
+  assert.doesNotMatch(req(run, 'CIV', 'FULL', "[['1203','',5]]", 'tank'), /kolli/i); assert.match(req(run, 'CIV', 'FULL', "[['1203','',5]]", 'tankc'), /Lastsäkra tankcontainern/);
+  assert.doesNotMatch(run(`viewSummary()`), /Etiketter på kolli/);
+});
+test('Engelska namn utan radbrytningens bindestreck', () => {
+  const d = Object.values(JSON.parse(read('data/en_names.json'))).join('\n');
+  assert.doesNotMatch(d, /[A-Z]-(NITRAMINE|METHANE|DEHYDE|SILANE|AMINE|ETHYLENE|ETHANE)\b/); assert.match(d, /WATER-REACTIVE/); assert.match(d, /LSA-II/);
 });
