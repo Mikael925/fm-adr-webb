@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -662,7 +662,7 @@ function apkLink() {
 function apkBox() {
   return `<details class="grp"><summary>🤖 Android-app (APK)</summary><div><div id="apk">${apkLink()}</div>
     <div class="para"><b>Installera</b>1. Tryck på "Ladda ner APK".<br>2. Öppna filen när den är klar.<br>3. Om telefonen frågar: tillåt installation från webbläsaren.<br>4. Tryck på "Installera".</div>
-    <div class="para"><b>OBS</b>• Bara för Android 8 eller senare. iPhone: använd webbappen, se Tips.<br>• Testversion. Webben är huvudversionen och får nya funktioner först.<br>• Om installationen stoppas: ta bort en äldre FM-ADR-app först. Då försvinner mallar och listor i den.<br>• Appen uppdateras inte själv. Ladda ner den nya filen här.</div></div></details>`;
+    <div class="para"><b>OBS</b>• Bara för Android 8 eller senare. iPhone: använd webbappen, se Tips.<br>• Testversion. Appen har samma innehåll som webben.<br>• Om installationen stoppas: ta bort en äldre FM-ADR-app först. Då försvinner mallar och listor i den.<br>• Tryck på Uppdatera i appen för att få webbens senaste version. Ibland behövs en ny fil härifrån.</div></div></details>`;
 }
 
 function infoBody() {
