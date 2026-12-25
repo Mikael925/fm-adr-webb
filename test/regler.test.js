@@ -223,3 +223,10 @@ test('A9 B13 B14: import av egen lista', async () => {
   assert.equal(run('csvText(new Uint8Array([246, 118, 110]).buffer)'), 'övn');
   assert.equal(run('AMKAT.length'), read('data/amkat.csv').trim().split('\n').length - 1);
 });
+test('filer.json stämmer med alla filer och med VERSION (kör: node tools/filer.mjs)', () => {
+  const { version, files } = JSON.parse(read('filer.json')), v = read('app.js').match(/VERSION = '([^']+)'/)[1];
+  assert.equal(version, v); assert.equal(JSON.parse(read('data/adr.json')).app, v);
+  const want = [...read('sw.js').match(/FILES = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]).filter(f => f !== './').concat('sw.js');
+  assert.deepEqual(Object.keys(files).sort(), want.sort());
+  for (const [f, h] of Object.entries(files)) assert.equal(h, require('crypto').createHash('sha256').update(fs.readFileSync(path.join(root, f))).digest('hex'), f);
+});

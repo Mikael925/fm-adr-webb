@@ -6,4 +6,5 @@
 - Testa lokalt: `cd web && python3 -m http.server` och öppna http://localhost:8000.
 - Testa reglerna: `node --test` (körs också på GitHub vid varje ändring).
 - Ny version: ändra `VERSION` i app.js och `CACHE` i sw.js.
+- Efter varje ändring: `node tools/filer.mjs`. Skriver `filer.json` (kontrollsummor), så att gamla och nya filer inte blandas.
 - Android-APK: ligger i `apk/` (bara senaste versionen). `apk/apk.json` styr länken på startsidan. Uppdatera med `tools/publicera_apk.sh` i Android-repot.

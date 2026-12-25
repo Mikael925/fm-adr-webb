@@ -6,6 +6,7 @@ main{padding:12px 14px calc(96px + env(safe-area-inset-bottom));padding-top:calc
 h1{font-size:24px;margin:6px 0 12px;display:flex;align-items:center;gap:8px}h1 .sp{flex:1}
 h2{font-size:18px;margin:18px 0 8px}
 .card{background:var(--s);border:1px solid var(--b);border-radius:14px;padding:12px 14px;margin:8px 0}
+.card.bad{border:2px solid var(--no)}
 .muted{color:var(--m);font-size:13px}.src{color:var(--m);font-size:12px;margin-top:4px}
 .ok{color:var(--ok)}.no{color:var(--no)}
 button,.btn{background:var(--btn);color:#fff;border:1px solid var(--bb);border-radius:12px;min-height:52px;padding:0 16px;font-size:17px;font-weight:600;cursor:pointer}

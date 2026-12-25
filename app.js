@@ -830,11 +830,30 @@ function dgSheet(lang = S.dgLang || 'sv') {
 async function updateApp() {
   if (!navigator.onLine) { toast('Ingen internet. Försök igen senare.'); return; }
   toast('Uppdaterar…');
-  try { const rs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(rs.map(r => r.unregister())); } catch (e) {}
-  try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); } catch (e) {}
-  // Hämta alla filer från nätet (förbi webbläsarens cache), sedan ladda om.
-  const F = ['./', 'index.html', 'style.css', 'app.js', 'sw.js', 'manifest.json', 'data/adr.json', 'data/info.json', 'data/amkat.csv', 'data/en_names.json'];
-  try { await Promise.all(F.map(f => fetch(f, { cache: 'reload' }))); } catch (e) {}
+  // Hämta först alla filer från nätet och jämför med filer.json. Offline-kopian ändras bara om allt stämmer. Den tas aldrig bort här.
+  const ab = new AbortController(), tm = setTimeout(() => ab.abort(), 60000);
+  // ?u= gör att service worker inte svarar med sin sparade kopia.
+  const get = async f => { const r = await fetch(f + '?u=' + Date.now(), { cache: 'reload', signal: ab.signal }); if (!r.ok || r.headers.get('x-fmadr-cache')) throw new Error(f); return r; };
+  let wait = false;
+  try {
+    const { files } = await (await get('filer.json')).json();
+    const rs = await Promise.all(Object.entries(files).map(async ([f, h]) => {
+      const r = await get(f), buf = await r.arrayBuffer();
+      const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(x => x.toString(16).padStart(2, '0')).join('');
+      if (sha !== h) { wait = true; throw new Error(f); }
+      return [f, new Response(buf, { headers: { 'content-type': r.headers.get('content-type') || '' } })];
+    }));
+    for (const k of await caches.keys()) {
+      const c = await caches.open(k);
+      for (const [f, r] of rs) { if (f !== 'sw.js') await c.put(f, r.clone()); if (f === 'index.html') await c.put('./', r.clone()); }
+    }
+  } catch (e) {
+    clearTimeout(tm); ab.abort();
+    toast(wait ? 'Uppdateringen är inte klar på webben. Försök igen om 10 minuter.' : 'Uppdateringen gick inte att hämta. Appen är kvar som den är. Försök igen senare.');
+    return;
+  }
+  clearTimeout(tm);
+  try { const r = await navigator.serviceWorker?.getRegistration?.(); if (r) await r.update(); } catch (e) {}
   location.replace(location.pathname + '?v=' + Date.now());
 }
 // ---------- Popup ----------
@@ -960,6 +979,7 @@ function parseCsv(text, bad = []) {
     if (!un || (DB && !DB.rows.some(e => e.un === un))) { say(`UN-nummer "${c[2]}" finns inte i tabell A. Hoppas över.`); return; }
     const kg = c[4] ? csvKg(c[4]) : 0;
     if (kg === null) say(`vikten "${c[4]}" går inte att läsa. Vikt saknas.`);
+    else if (/^[1-9]\d{0,2}[.,]\d{3}$/.test(c[4].trim())) say(`vikten "${c[4]}" läses som ${fmt(kg)} kg. Kontrollera att det inte är tusental.`);
     out.push({ fbet: c[0], fben: c[1], un, cl: c[3], kg: kg || 0 });
   });
   return out;
@@ -987,7 +1007,7 @@ function menuSheet() {
 }
 function render() {
   $('#tabs').innerHTML = navBar();
-  $('#view').innerHTML = [viewSearch, viewRakna, viewSummary][S.tab]();
+  $('#view').innerHTML = (DB.app !== VERSION ? `<div class="card bad"><b class="no">Använd inte appen nu.</b> Appen (${esc(VERSION)}) och regeldata (${esc(DB.app || 'gammal')}) har olika version. Vänta 10 minuter och tryck på Uppdatera.<button class="big" data-act="upd">Uppdatera appen</button></div>` : '') + [viewSearch, viewRakna, viewSummary][S.tab]();
 }
 
 (async function init() {
