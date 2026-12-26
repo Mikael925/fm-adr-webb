@@ -140,7 +140,7 @@ function calc() {
   const over = lvlOver || !!block || noQty.length > 0 || gone.length > 0;
   const name = level === 'SPECIAL' ? 'Speciell tillämpning' : level === 'VALUE' ? (mil ? 'Värdeberäknad mängd' : 'Undantag 1.1.3.6') : 'ADR fullt ut';
   const src = block ? block.s : level === 'SPECIAL' ? 'SäkI 13 kap 1 mom 41–43' : level === 'VALUE' ? (mil ? 'SäkI 13 kap 1 mom 44' : tank ? 'ADR-S 1.1.3.6.2' : 'ADR-S 1.1.3.6') : (mil ? 'SäkI 13 kap 1 mom 45' : 'ADR-S 1.1.3.6');
-  const reason = block ? 'FÖRBJUDET: ' + block.t
+  const reason = block ? blockPre(block) + block.t
     : gone.length ? `${gone.length} artikel i lasten finns inte längre i tabell A. Ta bort den och lägg till rätt UN-nummer.`
     : noQty.length ? `Mängd saknas för ${unqOf(noQty)}. Skriv mängden. Värdet är inte klart.`
     : level === 'FULL' ? 'Du valde ADR fullt ut. Ingen gräns för mängden. Alla krav i ADR gäller.'
@@ -254,7 +254,7 @@ function calc() {
   if (items.some(i => i.e.c === '1' && !i.e.cl)) W('Klass saknas för UN 0190. Samlastning och storetiketter kontrolleras inte. Kontrollera klassen.', 'ADR-S 2.2.1');
   items.filter(i => i.acl).forEach(i => W(`${i.name}: listan anger ${i.acl}, men du valde ${i.e.cl || 'klass ' + i.e.c} (UN ${i.e.un}). Kontrollera märkningen på kollit.`, 'ADR-S tabell A'));
   if (noQty.length) warn.unshift({ t: `Mängd saknas för ${unqOf(noQty)}.`, s: 'ADR-S 1.1.3.6.3, 5.4.1.1.1' });
-  if (block && block.k !== 'mix') warn.unshift({ t: (block.ask ? 'STOPP: ' : 'FÖRBJUDET: ') + block.t, s: block.s });
+  if (block && block.k !== 'mix') warn.unshift({ t: blockPre(block) + block.t, s: block.s });
   if (!DB.tank) warn.unshift({ t: 'Tankdata saknas. Appen kan inte kontrollera tank. Tryck på Uppdatera.', s: 'ADR-S 7.4.1' });
   if (lvlOver && !block) warn.unshift({ t: `Lasten får inte köras som ${name}. ${(tank || noCat.length) && !hasCat0 && points <= 1000 ? 'Välj ADR fullt.' : 'Minska lasten eller välj ADR fullt.'}`, s: src });
   if (tank && level !== 'FULL') W(mil ? 'Tank och fordonsburen tankutrustning (IBC): värdeberäknad mängd gäller inte.' : 'Tank: undantaget 1.1.3.6 gäller bara kollin.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 100' : 'ADR-S 1.1.3.6.2');
@@ -583,6 +583,7 @@ const friText = items => [...Object.keys(SPEC55).filter(un => items.some(i => i.
 // tk i adr.json: A = tankkod (kolumn 12), U = UN-tank (kolumn 10), I = IBC (kolumn 8).
 const inTank = (e, v) => v === 'tank' ? /A/.test(e.tk || '') : v === 'tankc' ? /[AU]/.test(e.tk || '') : v === 'fobu' ? e.c === '3' && /I/.test(e.tk || '') : true;
 // Varor som gör att fordonsvalet är förbjudet. FoBu: resten av lasten kan vara kollin, därför räcker en vara som får vara i IBC.
+const blockPre = b => b.ask ? 'STOPP: ' : 'FÖRBJUDET: '; // ask: användaren måste svara på en fråga först
 const tu6 = e => (e.tu || []).includes(6); // giftig gas: inte i tank om LC50 är under 200 ppm
 function tankBad(items, v) {
   const k = vehOf(v).kind; if (!DB.tank || !['tank', 'ibc'].includes(k)) return [];
@@ -783,7 +784,7 @@ function markBase(r) {
   const T = (t, s, no) => m.txt.push([t, s, no]);
   if (!r.items.length) return m;
   if (!act(r.items).length) { m.full = false; const m3 = r.items.some(i => spOf(i.e) === '363'); T(friText(r.items) + (m3 ? ` Inga orange skyltar på fordonet, utom när ${over1000(r.items.filter(i => spOf(i.e) === '363'))} och färden går genom en tunnel med restriktion. Stora maskiner kan behöva etiketter eller storetiketter på maskinen. Se listan Gör på fordonet.` : ' Inga orange skyltar och inga storetiketter.'), m3 ? 'ADR-S 3.3 (363 j–l)' : r.items.some(i => spOf(i.e)) ? 'ADR-S 3.3 (666)' : r.items.some(i => i.e.how) ? 'ADR-S 3.4.1, 3.5.1.1' : r.items.some(i => i.e.un === '1845') ? 'ADR-S 5.5.3.1.1' : r.items.some(i => i.e.un === '3359') ? 'ADR-S 5.5.2.1.1' : 'ADR-S tabell A'); return m; }
-  if (r.block) { m.block = r.block; m.full = false; T('FÖRBJUDET: ' + r.block.t, r.block.s, true); return m; }
+  if (r.block) { m.block = r.block; m.full = false; T(blockPre(r.block) + r.block.t, r.block.s, true); return m; }
   if (!full) {
     if (r.lvlOver) T(`${r.name} gäller inte för den här lasten. Välj ADR fullt. Då visar appen rätt skyltar och storetiketter.`, r.src, true);
     else T('Inga orange skyltar och inga storetiketter. Bara etiketter på kolli.', 'ADR-S 1.1.3.6.2 (kap 5.3 gäller inte)' + (mil ? ', SäkI 13 kap 1 mom 44' : ''));
@@ -863,7 +864,7 @@ function vehSvg(m) {
   const wheel = x => `<circle cx="${x}" cy="${G}" r="11" fill="#222" stroke="#888" stroke-width="2"/>`;
   const cab = (x, w = 60) => `<path d="M${x} ${G - 6}V${G - 70}h${w - 20}l20 28V${G - 6}z" fill="#556" stroke="#aaa"/><rect x="${x + w - 26}" y="${G - 64}" width="14" height="18" fill="#9ab"/>`;
   const box = (x, w, h, f = '#445') => `<rect x="${x}" y="${G - 8 - h}" width="${w}" height="${h}" fill="${bad ? RED : f}" stroke="#aaa"/>`;
-  const tankF = bad ? RED : '#ccc', bed = `<rect x="8" y="${G - 10}" width="262" height="6" fill="#333"/>`, stop = (x, y, s = 20) => `<text x="${x}" y="${y}" font-size="${s}" font-weight="800" text-anchor="middle" fill="#fff">FÖRBJUDET</text>`;
+  const tankF = bad ? RED : '#ccc', bed = `<rect x="8" y="${G - 10}" width="262" height="6" fill="#333"/>`, stop = (x, y, s = 20) => `<text x="${x}" y="${y}" font-size="${s}" font-weight="800" text-anchor="middle" fill="#fff">${m.block && m.block.ask ? 'STOPP' : 'FÖRBJUDET'}</text>`;
   let g = '', front = 330; const rear = 6;
   // Ytor för märkning: [mitt x, mitt y, bredd, höjd]
   let area = [[135, G - 46, 235, 64]];

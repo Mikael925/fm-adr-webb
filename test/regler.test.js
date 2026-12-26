@@ -675,7 +675,8 @@ test('Tank: TU-koder, LC50 och kontroll före lastning (4.3.5, 4.3.2, 7.5.1.2)',
   assert.deepEqual([...new Set(run(`JSON.stringify(DB.rows.filter(tu6).map(e => e.un))`).match(/\d{4}/g))].sort(), TU6);
   for (const un of TU6) for (const v of ['tank', 'tankc']) {
     let d = doc(run, [[un, '', 5]], v); assert.match(d.stop, /svara på frågan om LC50/, un); assert.equal(b('truck'), null, un);
-    d = doc(run, [[un, '', 5, { lc: 'lag' }]], v); assert.match(d.stop, /under 200 ppm/, un);
+    const txt = () => run(`(r => [r.reason, r.warn.map(w => w.t).join(), JSON.stringify(marking(r).txt)].join('|'))(calc())`); assert.match(txt(), /STOPP: UN.*\|.*STOPP: UN.*\|.*STOPP: UN/, un); assert.doesNotMatch(txt(), /FÖRBJUDET/, un);
+    d = doc(run, [[un, '', 5, { lc: 'lag' }]], v); assert.match(d.stop, /under 200 ppm/, un); assert.match(txt(), /FÖRBJUDET: UN.*\|.*FÖRBJUDET: UN.*\|.*FÖRBJUDET: UN/, un); assert.doesNotMatch(txt(), /STOPP/, un);
     d = doc(run, [[un, '', 5, { lc: 'ok' }]], v); assert.equal(d.stop, '', un);
   }
   const q = (rows, v) => doc(run, rows, v).req;
