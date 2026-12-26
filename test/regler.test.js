@@ -789,3 +789,21 @@ test('Radera alla uppgifter: allt med fmadr. tas bort, annat är kvar', async ()
   assert.equal(run(`localStorage.getItem('annat')`), '1');
   assert.equal(run('S.items.length + S.mode + S.level + S.veh'), '0MILVALUEtruck');
 });
+test('Tömd tank med utgången kontroll, avfall med uppskattad mängd, torris runt kollin och uppehåll med ammunition', async () => {
+  const run = await app(), T = { how: 'TOM' }, K = /TRANSPORT ENLIGT 4\.3\.2\.4\.4/, UPP = /MÄNGDEN UPPSKATTAD I ENLIGHET MED 5\.4\.1\.1\.3\.2/, tgl = () => run('calc().items.map(dgTgl).join()'), en = () => run(`dgForm('en').flat().map(o => o.t || '').join(' ')`);
+  for (const v of ['tank', 'tankc']) {
+    let d = doc(run, [['1202', '', 0, T]], v); assert.match(d.req, /Tömd, ej rengjord tank får då bara köras till kontroll\. Välj det i godsdeklarationen/, v); assert.doesNotMatch(d.sv, K, v); assert.match(tgl(), /data-k="k43"/, v); assert.doesNotMatch(tgl(), /data-k="avf"/, v);
+    d = doc(run, [['1202', '', 0, { ...T, k43: 1 }]], v); assert.match(d.sv, K, v); assert.match(en(), /CARRIAGE IN ACCORDANCE WITH 4\.3\.2\.4\.4/, v);
+    assert.equal(/UN-tank: texten behövs inte/.test(d.req), v === 'tankc');
+  }
+  for (const [x, v] of [[{ ...T, k43: 1 }, 'truck'], [{ ...T, k43: 1 }, 'fobu'], [{ k43: 1 }, 'tank']]) { assert.doesNotMatch(doc(run, [['1202', '', 5, x]], v).sv, K, v); assert.doesNotMatch(tgl(), /k43/, v); }
+  let d = doc(run, [['1202', '', 5, { avf: 1 }]]); assert.match(d.req, /mängden får bara uppskattas.*lista över förpackningarna/); assert.doesNotMatch(d.sv, UPP); assert.match(tgl(), /data-k="upp"/);
+  d = doc(run, [['1202', '', 5, { avf: 1, upp: 1 }]]); assert.match(d.sv, UPP); assert.match(en(), /QUANTITY ESTIMATED IN ACCORDANCE WITH 5\.4\.1\.1\.3\.2/);
+  assert.doesNotMatch(run(`S.level='VALUE';dgForm('sv').flat().map(o => o.t || '').join(' ')`), UPP); assert.doesNotMatch(tgl(), /data-k="upp"/); assert.match(run(`calc().req.map(q => q.t).join('|')`), /får inte uppskattas vid 1\.1\.3\.6/);
+  assert.doesNotMatch(doc(run, [['1202', '', 5, { upp: 1 }]]).sv, UPP); assert.match(doc(run, [['1202', '', 5, { avf: 1 }]], 'tank').req, /inte fylls för mycket/);
+  for (const un of ['0081', '1428', '1965', '3111', '3231', '2814', '1310', '1380']) { d = doc(run, [[un, '', 5, { avf: 1, upp: 1 }]]); assert.doesNotMatch(d.sv, UPP, un); assert.match(d.req, /Den får inte uppskattas/, un); assert.doesNotMatch(tgl(), /data-k="upp"/, un); }
+  for (const un of ['1950', '2037', '3291', '1593', '1263']) { d = doc(run, [[un, '', 5, { avf: 1, upp: 1 }]]); assert.match(d.sv, UPP, un); }
+  assert.match(run(`JSON.stringify(spec55([{ e: { un: '1845' } }]))`), /ligger kvar när torrisen har försvunnit.*5\.5\.3\.5\.2/);
+  const N = /uppehåll över natten.*drivmedelsanläggning/, q = (un, m, l) => { doc(run, [[un, '', 5]], 'truck', m); return run(`S.level='${l}';calc().req.map(q => q.t).join('|')`); };
+  for (const l of ['VALUE', 'FULL']) { assert.match(q('0012', 'MIL', l), N, l); assert.doesNotMatch(q('0012', 'CIV', l), N, l); assert.doesNotMatch(q('1202', 'MIL', l), N, l); } assert.doesNotMatch(q('0012', 'MIL', 'SPECIAL'), N);
+});
