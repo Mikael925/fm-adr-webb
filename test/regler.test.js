@@ -287,7 +287,7 @@ test('Tunnelkod för hela lasten (ADR-S 8.6.3.2, 8.6.4)', async () => {
 });
 test('Gods utan kategori, gods utanför ADR och borttagna rader', async () => {
   const run = await app();
-  assert.match(run(`last('CIV','VALUE',[['3166','',1]]); calc().reason`), /saknar transportkategori/);
+  assert.match(run(`last('CIV','VALUE',[['3363','',1]]); calc().reason`), /saknar transportkategori/);
   assert.equal(run(`last('CIV','VALUE',[['1845','',0],['1203','',10]]); calc().over`), false);
   assert.equal(run(`last('CIV','FULL',[['0503','',1],['1327','',1]]); calc().mix.conf.length`), 0);
   assert.match(run(`last('CIV','FULL',[['1845','',5]]); calc().stop`), /bara ADR-S 5\.5\.3 gäller/);
@@ -406,7 +406,7 @@ test('Godsdeklaration: temperaturer, UN 0190 och tecken i PDF', async () => {
 test('Godsdeklaration: 1–60 varor ryms på sidorna', async () => {
   const run = await app(), bad = run(`(() => { const out = [];
     for (const [k, f] of [['klass 1', e => e.c === '1' && e.cl], ['klass 3', e => e.c === '3'], ['långa namn', e => e.sv.length > 120], ['blandat', e => ['3', '8', '9'].includes(e.c)]]) {
-      const pool = [...new Map(DB.rows.filter(e => f(e) && !forbidden(e)).map(e => [e.un, e])).values()];
+      const pool = [...new Map(DB.rows.filter(e => f(e) && !forbidden(e) && !spOf(e)).map(e => [e.un, e])).values()];
       for (let n = 1; n <= 60; n++) for (const [mode, level] of [['CIV', 'FULL'], ['MIL', 'VALUE']]) {
         S.mode = mode; S.level = level; S.veh = 'truck'; S.items = Array.from({ length: n }, (_, j) => ({ id: pool[j % pool.length].id, qty: 5, name: n % 7 ? '' : 'Artikel med ett ganska långt namn', tech: n % 5 ? '' : 'x'.repeat(200) }));
         for (const lang of ['sv', 'en']) { const r = calc(), pages = dgPages(lang, r, 'Lastbil'), id = [k, n, level, lang].join(' ');
@@ -427,4 +427,64 @@ test('Torris som kylmedel: "SOM KYLMEDEL" på kolli och i handling (ADR-S 5.5.3.
   run(`S.items[0].cool = 'kyl'`); assert.match(txt(), /UN 1845, KOLDIOXID, FAST, SOM KYLMEDEL/); assert.doesNotMatch(run('dgMiss(calc()).join()'), /last eller kylmedel/);
   assert.match(run(`dgForm('en').flat().map(o => o.t || '').join(' ')`), /UN 1845, CARBON DIOXIDE, SOLID, AS COOLANT/);
   run(`S.items[0].cool = 'last'`); assert.doesNotMatch(txt() + run('dgMiss(calc()).join()'), /SOM KYLMEDEL/);
+});
+test('UN 2211 och 3314 får inte lastas med klass 1, utom 1.4S (särbestämmelse 675)', async () => {
+  const run = await app();
+  for (const un of ['2211', '3314']) for (const lvl of ['VALUE', 'FULL']) for (const m of ['MIL', 'CIV']) {
+    const b = o => run(`last('${m}','${lvl}',[['${un}','',1],['${o}','',1]]).block?.k || ''`);
+    for (const o of ['0081', '0160', '0335']) assert.equal(b(o), 'mix', un + o + lvl);
+    for (const o of ['0012', '1203', '3221']) assert.equal(b(o), '', un + o + lvl);
+  }
+  assert.match(run(`last('CIV','FULL',[['0081','',1],['3314','',1]]).warn.map(w => w.s).join()`), /675/);
+  assert.match(run(`last('CIV','VALUE',[['3314','',1]]).req.map(r => r.t).join()`), /antändningskällor/);
+});
+test('Skadade batterier: kategori 0 bara när de är farliga (376, 677)', async () => {
+  const run = await app();
+  for (const un of ['3090', '3091', '3480', '3481', '3551', '3552']) {
+    const c = (bat, x) => run(`last('CIV','VALUE',[['${un}','',100${bat ? `,{bat:'${bat}'}` : ''}]])${x}`), w = '.warn.map(w => w.t).join()';
+    for (const b of ['', 'hel', 'stab']) { assert.equal(c(b, '.points'), 300); assert.equal(c(b, '.over'), false); }
+    assert.equal(c('farl', '.over'), true); assert.match(c('farl', '.reason'), /transportkategori 0/);
+    assert.match(c('', w), /skadat eller defekt/); assert.doesNotMatch(c('hel', w), /skadat/);
+    assert.match(c('stab', '.req.map(r => r.t).join()'), /P908.*SKADADE\/DEFEKTA/); assert.match(c('farl', '.req.map(r => r.t).join()'), /P911.*SKADADE\/DEFEKTA/);
+  }
+  const f = b => { run(`last('CIV','FULL',[['3480','',100,{bat:'${b}'}]])`); return run('formText()').replace(/\|/g, ' '); };
+  assert.match(f('farl'), /Transport enligt särbestämmelse 376, Transportkategori 0/);
+  assert.match(f('stab'), /särbestämmelse 376/); assert.doesNotMatch(f('stab'), /Transportkategori 0/); assert.doesNotMatch(f('hel'), /376/);
+});
+test('Fordon och maskiner som last följer bara 666 och 363', async () => {
+  const run = await app(), t = (l, x) => run(`last('MIL','FULL',${l}).${x}`);
+  for (const un of ['3166', '3171', '3556', '3557', '3558', '3528', '3529', '3530']) for (const lvl of ['VALUE', 'FULL']) {
+    const q = run(`last('CIV','${lvl}',[['${un}','',1]]).req.map(r => r.t).join('|')`);
+    assert.doesNotMatch(q, /orange skylt fram|ADR-intyg|brandsläckare/i, un); assert.match(q, /som last/);
+    assert.equal(run('calc().over'), false); assert.equal(run('calc().placards.length'), 0);
+  }
+  assert.match(t(`[['3528','',5]]`, 'stop'), /Svara i Räkna/); assert.match(t(`[['3528','',5,{big:'nej'}]]`, 'stop'), /behövs inte/);
+  assert.equal(t(`[['3528','',1200,{big:'ja'}]]`, 'stop'), ''); assert.match(run('formText()').replace(/\|/g, ' '), /UN 3528 .*Transport enligt särbestämmelse 363/);
+  assert.equal(t(`[['3166','',5],['1203','',100]]`, 'points'), 300);
+  run(`S.veh = 'tank'`); assert.equal(run('calc().block.k'), 'tank');
+});
+test('Särbestämmelse 640X bara i tank', async () => {
+  const run = await app(), f = v => { run(`last('CIV','FULL',[['1202','',500]]); S.veh = '${v}'`); return run('formText()').replace(/\|/g, ' '); };
+  assert.match(f('tank'), /Särbestämmelse 640K/); assert.doesNotMatch(f('truck'), /640/);
+  assert.equal(run('new Set(DB.rows.filter(e => e.x).map(e => e.un)).size'), 25);
+});
+test('Tillstånd från myndighet', async () => {
+  const run = await app(), q = un => run(`last('CIV','FULL',[['${un}','',1]]).req.map(r => r.t + r.s).join('|')`);
+  for (const un of ['0190', '0357', '0482', '0132']) assert.match(q(un), /kopia av godkännandet.*5\.4\.1\.2\.1 c/, un);
+  assert.match(q('3315'), /ISP/); for (const un of ['3319', '3344', '3343', '3357', '3379', '3380']) assert.match(q(un), /tillstånd från behörig myndighet/, un);
+  assert.match(q('3468'), /tillverkningslandet/); assert.match(q('0072'), /särskilt tillstånd/); assert.match(q('0336'), /XX\/YYZZZZ/);
+  for (const un of ['0081', '1203']) assert.doesNotMatch(q(un), /behörig myndighet ska ha|tillstånd från/, un);
+});
+test('UN 3316: förpackningsgruppen bestämmer kategorin (671)', async () => {
+  const run = await app(), p = fg => run(`last('CIV','VALUE',[['3316','',10,{fg:'${fg}'}]]).points`);
+  assert.deepEqual([p('I'), p('II'), p('III'), p('-')], [500, 30, 10, 30]);
+  assert.equal(run(`last('CIV','VALUE',[['3316','',10]]).over`), true); assert.match(run('calc().reason'), /välj förpackningsgrupp/);
+});
+test('Maskin över 1000 liter: tunnelkoden räknas med (363 l), rätt ord för gas, skadat batteri (667)', async () => {
+  const run = await app(), w = rows => run(`last('CIV','FULL',${rows}).warn.map(w => w.t).join('|')`);
+  assert.match(w("[['3529','',1,{big:'ja'}],['1203','',9]]"), /hela lasten: B\. Förbjudet att köra i tunnel av kategori B, C, D och E/);
+  assert.match(w("[['3528','',1,{big:'ja'}],['1203','',9]]"), /hela lasten: D\./); assert.match(w("[['3528','',1,{big:'nej'}],['1203','',9]]"), /hela lasten: D\/E/);
+  assert.doesNotMatch(w("[['3528','',1,{big:'ja'}]]"), /hela lasten/);
+  assert.match(w("[['3529','',1,{big:'ja'}]]"), /gasens bränsletank är över 1000 liter \(vattenvolym\)/); assert.doesNotMatch(w("[['3529','',1]]"), /flytande/); assert.match(w("[['3528','',1]]"), /1000 liter flytande bränsle/);
+  assert.match(req(run, 'CIV', 'FULL', "[['3171','',1]]"), /Ta bort batteriet.*667 b, c/);
 });
