@@ -847,7 +847,7 @@ test('Särbestämmelser 239, 267, 300, 314, 364, 386, 625 och förpackning i 4.1
     for (const un of ['0004', '0081', '0082', '0222', '0241', '0331', '0332', '0402']) for (const o of [[['0083', '', 5], [un, '', 5]], [[un, '', 5], ['0083', '', 5]]]) assert.match(r(o, 'FULL', 'truck', m).w, /UN 0083 med klorater ska hållas åtskilt.*\(267\)/, un);
     assert.doesNotMatch(r([['0083', '', 5], ['0084', '', 5]], 'FULL', 'truck', m).w, /\(267\)/); assert.doesNotMatch(r([['0081', '', 5], ['0082', '', 5]], 'FULL', 'truck', m).w, /\(267\)/); assert.match(r([['0083', '', 5]], 'VALUE', 'truck', m).q, /åtskilt.*\(267\)/);
   }
-  assert.match(r([['1202', '', 5]]).q, /Stäng förpackningen som tillverkaren anger\. Använd bara förpackning som tål godset\. \[ADR-S 4\.1\.1\.1, 4\.1\.1\.2\]/); assert.match(r([['1202', '', 5]], 'VALUE', 'truck', 'MIL').q, /tål godset\. \[SäkI 13 kap 2 mom 19, /);
+  assert.match(r([['1202', '', 5]]).q, /Stäng förpackningen som tillverkaren anger\. Använd bara förpackning som tål godset\. .*\[ADR-S 4\.1\.1\.1, 4\.1\.1\.2, 4\.1\.3\.7\]/); assert.match(r([['1202', '', 5]], 'VALUE', 'truck', 'MIL').q, /tål godset\. .*\[SäkI 13 kap 2 mom 19, /);
   assert.match(r([['1263', 'II', 5, LQ]]).q, /LQ: stäng förpackningen.*3\.4\.1 \(d\)/); assert.doesNotMatch(r([['1965', '', 5]]).q, /Stäng förpackningen/); assert.doesNotMatch(r([['1202', '', 5]], 'FULL', 'tank').q, /Stäng förpackningen/);
   assert.match(r([['2814', '', 5]]).q, /innehållsförteckning.*desinficera.*4\.1\.8\.3/); assert.match(r([['2900', '', 0, { how: 'TOM' }]]).q, /UN 2900, tömd: desinficera.*4\.1\.8\.4/); assert.doesNotMatch(r([['3291', '', 5]]).q, /4\.1\.8/);
   for (const un of ['2814', '2900']) assert.doesNotMatch(r([[un, '', 0, { how: 'TOM' }]]).q, /5\.1\.3\.1/); assert.match(r([['2814', '', 0, { how: 'TOM' }], ['1202', '', 0, { how: 'TOM' }]]).q, /^UN 1202, tömd men inte rengjord: samma märkning/m);
@@ -864,4 +864,15 @@ test('Fylld tank eller IBC efter datumet för kontroll (4.1.2.2, 4.3.2.3.7, 5.4.
   }
   assert.doesNotMatch(doc(run, [['1965', '', 5, { ...A, kib: 1 }]]).sv, /4\.1\.2\.2/); for (const v of ['truck', 'fobu']) assert.doesNotMatch(doc(run, [['1203', '', 5, { ...A, k42: 1, k67: 1 }]], v).sv, /TRANSPORT ENLIGT/, 'byte från tank'); for (const v of ['tank', 'tankc']) assert.doesNotMatch(doc(run, [['1203', '', 5, { ...A, kib: 1 }]], v).sv, /TRANSPORT ENLIGT/, 'byte från IBC'); assert.doesNotMatch(doc(run, [['1203', '', 5, { ...A, k67: 1 }]], 'tank').sv, /6\.7\.2/);
   const S = /hindra farlig statisk elektricitet/; assert.match(doc(run, [['1203', '', 5]]).req, S); assert.match(doc(run, [['1325', 'III', 5]]).req, /IBC-behållare med pulver som kan ge dammexplosion/); assert.doesNotMatch(doc(run, [['1965', '', 5]]).req, S); assert.doesNotMatch(doc(run, [['1203', '', 5]], 'tank').req, S);
+});
+test('Klass 7: dosrat på kolli och förorening (4.1.9.1). Slag av förpackning och ämnen som kan smälta (4.1.3)', async () => {
+  const run = await app(), r = (items, l = 'FULL', v = 'truck', m = 'CIV') => run(`last('${m}','${l}',${JSON.stringify(items)}); S.veh='${v}'; calc().req.map(q => q.t + ' [' + q.s + ']').join('\\n')`);
+  const K = /Varje kolli eller overpack: högst 2 mSv\/h på ytan\. Som komplett last: högst 10 mSv\/h.*4\.1\.9\.1\.11, 4\.1\.9\.1\.12/, F = /högst 4 Bq\/cm² .*0,4 Bq\/cm².*4\.1\.9\.1\.2, 4\.1\.9\.1\.4/, S = /är smältpunkten högst 45 °C.*innerbehållare av mjuk plast\. Några integrerade förpackningar.*\[ADR-S 4\.1\.3\.4\]/, T = /Slaget av förpackning.*tabell A kolumn 8.*4\.1\.3\.7/;
+  for (const m of ['CIV', 'MIL']) {
+    assert.match(r([['2915', '', 5]], 'FULL', 'truck', m), K); assert.match(r([['2915', '', 5]], 'FULL', 'truck', m), F); assert.match(r([['2910', '', 5]], 'FULL', 'truck', m), F); assert.doesNotMatch(r([['2910', '', 5]], 'FULL', 'truck', m), K);
+  }
+  assert.doesNotMatch(r([['2912', '', 5]], 'FULL', 'tank'), K); assert.match(r([['2912', '', 5]], 'FULL', 'tank'), /utsidan av tanken och på fordonet får/); assert.match(r([['2915', '', 5]], 'FULL', 'hook'), /kollina och på containern och fordonet får/);
+  for (const l of ['VALUE', 'FULL']) { assert.doesNotMatch(r([['1202', '', 5]], l), F); assert.match(r([['1202', '', 5]], l), T); assert.doesNotMatch(r([['1202', '', 5]], l), S); assert.match(r([['1325', 'III', 5]], l), S); assert.doesNotMatch(r([['1325', 'III', 5]], l), /FG I: ingen IBC/); }
+  assert.match(r([['1680', '', 5]]), /FG I: ingen IBC-behållare/); assert.match(r([['0004', '', 5]]), T); assert.doesNotMatch(r([['0004', '', 5]]), S); assert.doesNotMatch(r([['1965', '', 5]]), T); assert.doesNotMatch(r([['1325', 'III', 5]], 'FULL', 'tank'), S);
+  assert.doesNotMatch(r([['1263', 'II', 5, { how: 'LQ' }]]), T);
 });
