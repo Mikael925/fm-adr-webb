@@ -808,3 +808,25 @@ test('Tömd tank med utgången kontroll, avfall med uppskattad mängd, torris ru
   const N = /uppehåll över natten.*drivmedelsanläggning/, q = (un, m, l) => { doc(run, [[un, '', 5]], 'truck', m); return run(`S.level='${l}';calc().req.map(q => q.t).join('|')`); };
   for (const l of ['VALUE', 'FULL']) { assert.match(q('0012', 'MIL', l), N, l); assert.doesNotMatch(q('0012', 'CIV', l), N, l); assert.doesNotMatch(q('1202', 'MIL', l), N, l); } assert.doesNotMatch(q('0012', 'MIL', 'SPECIAL'), N);
 });
+test('Säckar (PP7, PP11, PP12) och förbrukade behållare, tändare och batterier som avfall (327, 654, 377)', async () => {
+  const run = await app(), r = (items, l = 'FULL', v = 'truck', m = 'CIV') => run(`last('${m}','${l}',${JSON.stringify(items)}); S.veh='${v}'; calc().req.map(q => q.t + ' [' + q.s + ']').join('\\n')`), rad = (s, re) => s.split('\n').filter(x => re.test(x));
+  const A = { avf: 1 }, S5 = /i säckar 5H1, 5L1 eller 5M1: bara/;
+  for (const [un, pg] of [['1361', 'II'], ['1361', 'III'], ['2213', 'III'], ['3077', 'III']]) for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) {
+    const x = rad(r([[un, pg, 5]], l, 'truck', m), S5); assert.equal(x.length, 1, un + m + l); assert.match(x[0], /bara täckt fordon\. Presenning räcker inte\. \[ADR-S .*P002 \(PP12\)\]/); assert.equal(/7\.2\.4 V13/.test(x[0]), l === 'FULL');
+    assert.match(rad(r([[un, pg, 5]], l, 'hook', m), S5)[0], /bara sluten container/); assert.equal(rad(r([[un, pg, 5]], l, 'tank', m), S5).length, 0);
+  }
+  assert.equal(run(`[...new Set(DB.rows.filter(e => (e.v || []).includes(13)).map(e => e.un))].sort().join()`), '1361,2213,3077'); assert.equal(rad(r([['1202', '', 5]]), S5).length, 0);
+  for (const l of ['VALUE', 'FULL']) {
+    assert.match(r([['1309', 'III', 5]], l), /yttre plastsäck.*\(PP11\)/); assert.doesNotMatch(r([['1309', 'II', 5]], l), /PP11/); assert.match(r([['1362', '', 5]], l), /PP11/); assert.match(r([['2000', '', 5]], l), /komplett last i täckt fordon.*\(PP7\)/);
+    const a = r([['1950', '5F', 5, A]], l), b = r([['2037', '5F', 5, A]], l), c = r([['1950', '5F', 5, A], ['2037', '5F', 5, A]], l), d = r([['1057', '', 5, A]], l);
+    assert.match(a, /UN 1950: förbrukade behållare som avfall\. Förpackningen ska vara ventilerad.*Lägg i material som suger upp.*bärgningstryckkärl.*\[ADR-S 3\.3 \(327\), 4\.1\.4\.1 P207 \(PP87\), 4\.1\.4\.3 LP200 \(L2\)\]/);
+    assert.match(b, /UN 2037: förbrukade behållare.*P003 \(PP96\)/); assert.doesNotMatch(b, /suger upp vätska|PP87/); assert.match(c, /UN 1950: lägg i material.*P207 \(PP87\), P003 \(PP96\)/);
+    assert.match(d, /UN 1057: förbrukade tändare.*högst 60 liter.*Bara ventilerat eller öppet fordon.*\(654\)/);
+    for (const un of ['1950', '2037', '1057', '3480', '3551']) assert.doesNotMatch(r([[un, '', 5]], l), /\((327|654|377)\)/, un);
+    for (const [un, n] of [['3090', 'LITIUM'], ['3091', 'LITIUM'], ['3480', 'LITIUM'], ['3481', 'LITIUM'], ['3551', 'NATRIUMJON'], ['3552', 'NATRIUMJON']]) {
+      assert.match(r([[un, '', 5, { ...A, bat: 'hel' }]], l), new RegExp(`"${n}BATTERIER FÖR ÅTERVINNING" eller "${n}BATTERIER FÖR BORTSKAFFANDE".*377`), un);
+      for (const bat of ['stab', 'farl']) assert.doesNotMatch(r([[un, '', 5, { ...A, bat }]], l), /\(377\)/, un + bat);
+    }
+  }
+  assert.match(r([['1950', '5F', 5, A]], 'FULL', 'hook'), /Med båt: inte i sluten container/); assert.doesNotMatch(r([['1950', '5F', 5, A]], 'FULL', 'tank'), /\(327\)/);
+});
