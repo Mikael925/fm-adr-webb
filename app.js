@@ -311,6 +311,15 @@ function loadReq(items, level, veh, mil, exc, exr) {
   }
   if (cv(21).length) P(`${unqOf(cv(21))}: kontrollera kylsystemet före lastning. Ta med en plan för om kylan slutar fungera och en lista över leverantörer av kylmedel längs vägen. Läs av och skriv upp temperaturen var 4–6 timme. Kyler ni med kylmedel: ta med så att det räcker också vid försening. Det får inte vara brandfarligt.${tank ? '' : ' Lasta så att kollina är lätta att nå.'}`, 'ADR-S 7.5.11 CV21, 7.1.7.4.1, 7.1.7.4.2');
   if (cv(13).length) P(`${unqOf(cv(13))}: har något läckt ut? Rengör och sanera ${veh.cont ? 'containern' : 'fordonet'} grundligt innan ni använder ${veh.cont ? 'den' : 'det'} igen. Kontrollera om annat gods har blivit förorenat.`, 'ADR-S 7.5.11 CV13');
+  // Klass 7: appen vet inte transportindex och dosrat, därför en kontroll. UN 2908–2911: 1.7.1.5.1.
+  // CV33 (1.1) och (3.3 b) gäller också tank. Transportindex gäller kollin och containrar, alltså också tankcontainer men inte tankbil.
+  const c7 = items.filter(i => i.e.c === '7' && !EXC7.includes(i.e.un));
+  if (c7.length) {
+    if (!tank || veh.cont) P(`Klass 7: räkna ihop transportindex (TI)${tank ? '' : ' på etiketterna'}. Högst 50 per fordon eller container. Gäller inte komplett last och LSA-I.${tank ? '' : ' Ett kolli med TI över 10 får bara köras som komplett last.'} Klyvbart (fissilt) gods: summan av kriticitetssäkerhetsindex (CSI) högst 50, eller 100 som komplett last.`, 'ADR-S 7.5.11 CV33 (3.3)' + (tank ? '' : ', (3.4)'));
+    P(`Klass 7: dosraten får vara högst 2 mSv/h på ${tank ? 'fordonets eller tankens' : 'fordonets eller containerns'} utsida och högst 0,1 mSv/h på 2 meters avstånd. Appen vet inte dosraten. Fråga avsändaren eller mät. Är ett gränsvärde överskridet: meddela avsändaren och behörig myndighet.`, 'ADR-S 7.5.11 CV33 (3.3), (3.5), 1.7.6');
+    const dist = 'Allmänheten, högst 50 timmar per år: 1 m vid TI 2, 4 m vid TI 20 och 6,5 m vid TI 50. Längre tid och personal: se tabell A. Håll också avstånd till film och postsäckar (tabell B).';
+    P(tank ? `Klass 7 i tank: håll avstånd till andra människor. ${dist}${veh.cont ? ' Etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet.' : ''}` : `Klass 7, etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet. Håll avstånd till andra människor. ${dist}`, 'ADR-S 7.5.11 CV33 (1.1)' + (tank && !veh.cont ? '' : ', (1.3)'));
+  }
   if (tank) {
     const vat = items.filter(i => i.e.how !== 'TOM' && !['1963', '1966'].includes(i.e.un) && (i.e.c === '2' ? !/^[189]/.test(i.e.cl || '') : stOf(i) !== 'S'));
     if (full && vat.length) P(`Tank eller tankfack över 7,5 m³ utan skiljeväggar eller skvalpskott: fyll minst 80 % eller ${mil ? 'mindre än' : 'högst'} 20 %. Följ också högsta tillåtna fyllnadsgrad.${mil ? '' : ' Gäller inte mycket trögflytande vätskor (minst 2680 mm²/s).'}`, m('110, 127', 'ADR-S 4.3.2.2.4'));
@@ -345,13 +354,6 @@ function loadReq(items, level, veh, mil, exc, exr) {
   if (cv(34).length) P(`${unqOf(cv(34))}: kontrollera före transporten att trycket i kärlen inte har ökat av vätgas.`, 'ADR-S 7.5.11 CV34');
   if (cv(35).length) P(`${unqOf(cv(35))}: är säckar enda förpackningen, lasta dem med mellanrum så att värme kan komma ut.`, 'ADR-S 7.5.11 CV35');
   if (cv(37).length) P(`${unqOf(cv(37))}: godset ska ha svalnat till omgivningens temperatur före lastning, om det inte är kalcinerat. Märk lastdörrarna på täckt fordon och sluten container "VARNING TÄCKT/SLUTEN INNESLUTNING ÖPPNAS FÖRSIKTIGT" med minst 25 mm höga bokstäver.`, 'ADR-S 7.5.11 CV37');
-  // Klass 7: appen vet inte transportindex och dosrat, därför en kontroll. UN 2908–2911: 1.7.1.5.1.
-  const c7 = items.filter(i => i.e.c === '7' && !EXC7.includes(i.e.un));
-  if (c7.length) {
-    P('Klass 7: räkna ihop transportindex (TI) på etiketterna. Högst 50 per fordon eller container. Gäller inte komplett last och LSA-I. Ett kolli med TI över 10 får bara köras som komplett last. Klyvbart (fissilt) gods: summan av kriticitetssäkerhetsindex (CSI) högst 50, eller 100 som komplett last.', 'ADR-S 7.5.11 CV33 (3.3), (3.4)');
-    P('Klass 7: dosraten får vara högst 2 mSv/h på fordonets eller containerns utsida och högst 0,1 mSv/h på 2 meters avstånd. Appen vet inte dosraten. Fråga avsändaren eller mät. Är ett gränsvärde överskridet: meddela avsändaren och behörig myndighet.', 'ADR-S 7.5.11 CV33 (3.3), (3.5), 1.7.6');
-    P('Klass 7, etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet. Håll avstånd till andra människor. Allmänheten, högst 50 timmar per år: 1 m vid TI 2, 4 m vid TI 20 och 6,5 m vid TI 50. Längre tid och personal: se tabell A. Håll också avstånd till film och postsäckar (tabell B).', 'ADR-S 7.5.11 CV33 (1.1), (1.3)');
-  }
   if (cv(9).length) P(`${unqOf(cv(9))}: kasta inte kollina och utsätt dem inte för stötar. Stuva kärlen så att de inte kan välta eller falla.`, 'ADR-S 7.5.11 CV9');
   if (cv(10).length) P(`${unqOf(cv(10))}, gasflaskor: lägg dem längs eller tvärs fordonet, men tvärs nära framväggen. Stabila flaskor får stå. Kila eller bind fast liggande flaskor. Korta flaskor med stor diameter (cirka 30 cm eller mer) får ligga längs överallt, med ventilskyddet mot mitten.`, 'ADR-S 7.5.11 CV10');
   const MARK = '"VARNING INGEN VENTILATION ÖPPNAS FÖRSIKTIGT"', g36 = cv(36), gas = mil ? items.filter(i => i.e.c === '2' && !g36.includes(i) && labelsOf(i.e).some(l => ['2.1', '2.3'].includes(l))) : [];

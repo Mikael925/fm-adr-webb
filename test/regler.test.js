@@ -618,3 +618,11 @@ test('Bulk, UN-nummer först i sök', async () => {
   assert.equal(run(`S.addQ = '0081'; const h1 = addResults(), a1 = adrHit(DB.rows.find(e => e.un === '0081'), 'add'); h1.startsWith(a1)`), true);
   assert.equal(run(`S.q = '0081'; const h2 = viewSearch(); h2.indexOf('<h2>Tabell A') < h2.indexOf('<h2>Egen lista')`), true);
 });
+test('Klass 7 i tank: dosrat och avstånd (CV33 (1.1), (3.3 b), 1.7.6)', async () => {
+  const run = await app();
+  for (const un of ['2912', '3321', '3322']) for (const m of ['CIV', 'MIL']) for (const v of ['tank', 'tankc', 'truck']) {
+    const q = run(`last('${m}','FULL',[['${un}','',100]]); S.veh='${v}'; (r => r.block ? 'STOPP' : r.req.map(q=>q.t+' ['+q.s+']').join('|'))(calc())`), id = [un, m, v].join();
+    assert.match(q, /högst 0,1 mSv\/h på 2 meters avstånd.*1\.7\.6/, id); assert.match(q, /håll avstånd till andra människor/i, id);
+    assert.equal(/räkna ihop transportindex/.test(q), v !== 'tank', id); assert.equal(/kolli med TI över 10/.test(q), v === 'truck', id); assert.equal(/bara fordonsbesättningen får ha tillträde/.test(q), v !== 'tank', id);
+  }
+});
