@@ -1136,6 +1136,8 @@ function apkBox() {
 
 // Visas överallt där användaren skriver något som sparas.
 const lokal = (t, d) => `<div class="muted lokal">🔒 ${t} bara i din egen telefon eller dator. Ingen annan på nätet kan se ${d}.</div>`;
+// PDF: på telefon öppnas dela-menyn. Där kan man välja t.ex. en molntjänst, så lova inte "bara i telefonen".
+const PDFTXT = '<div class="muted lokal">🔒 PDF:en skickas inte till webbplatsen. Du väljer själv var den sparas och vem som får den.</div>';
 
 // Så sparas uppgifterna. Ändra texten om appen börjar spara eller skicka något nytt.
 function privBox() {
@@ -1144,7 +1146,7 @@ function privBox() {
     <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
     <div class="para"><b>Så länge finns uppgifterna kvar</b>Tills du ändrar eller raderar dem, tömmer webbläsarens data eller tar bort appen. Safari kan radera dem om du inte öppnar sidan på en vecka. Lägg därför till appen på hemskärmen, se Tips.</div>
     <div class="para"><b>Andra kan se dem på din telefon eller dator</b>Den som lånar din telefon eller dator kan öppna appen och se uppgifterna. Radera dem först, med knappen längst ner.</div>
-    <div class="para"><b>PDF</b>En PDF sparas bara i din telefon eller dator, inte på webbplatsen. Andra får den bara om du själv skickar den. PDF:en är en egen fil. Knappen här raderar den inte, så ta bort den själv.</div>${window.FmAndroid ? `
+    <div class="para"><b>PDF</b>PDF:en görs i din telefon eller dator. Den skickas inte till webbplatsen. Du väljer själv var den sparas och vem som får den. Väljer du iCloud eller Google Drive, finns den också där. PDF:en är en egen fil. Knappen här raderar den inte, så ta bort den själv.</div>${window.FmAndroid ? `
     <div class="para"><b>Kopior i Android-appen</b>Appen behåller en kopia av varje PDF som du har gjort. Den kan också ha kvar mallar och egen lista från en version före 0.6.0. Knappen här raderar inte kopiorna. Ta bort appen från telefonen för att radera dem.</div>` : ''}
     <div class="para"><b>Cookies och statistik</b>FM-ADR har inga cookies, ingen statistik och ingen reklam.</div>
     <div class="para"><b>GitHub</b>Sidan och nya versioner hämtas från GitHub. GitHub sparar besökarens IP-adress av säkerhetsskäl.${src('GitHub Docs, What is GitHub Pages?')}</div>
@@ -1236,7 +1238,7 @@ function viewSummary() {
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${esc(qtyTxt(i))} · ${fmt(ptsOf(i))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
-  h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>${lokal('PDF:en sparas', 'den')}`;
+  h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>${PDFTXT}`;
   if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
   return h;
@@ -1624,7 +1626,7 @@ function dgSheet(lang = S.dgLang || 'sv') {
   ${['s22', 's21'].map(k => `<div class="row" style="margin-top:8px"><b class="grow">${k === 's22' ? 'Avsändare' : 'Förare'}</b><button class="small" data-act="sigclr" data-k="${k}">Rensa</button></div><canvas id="sig_${k}" width="600" height="200" class="sig"></canvas>`).join('')}
   <h2>Förhandsvisning</h2><div class="muted">Formulär enligt ADR-S 5.4.5 (UN/ECE, används i hela EU).</div><div id="dgprev" class="card" style="padding:6px;background:#fff"></div>
   ${(m => m.length ? `<div class="card bad"><b class="no">Uppgifter saknas</b>${m.map(([t, s]) => `<div>• ${esc(t)}</div>${src(s)}`).join('')}</div>` : '')(dgMiss(r, lang))}
-  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf" ${r.stop ? 'disabled' : ''}>Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${lokal('PDF:en sparas', 'den')}${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
+  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf" ${r.stop ? 'disabled' : ''}>Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${PDFTXT}${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
   dgPreview(); sigPad('sig_s22', 's22'); sigPad('sig_s21', 's21');
 }
 
