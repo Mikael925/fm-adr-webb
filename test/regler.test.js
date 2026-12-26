@@ -761,3 +761,24 @@ test('Släp, brandsläckare, vikt, container och godsdeklaration i hytten (8.1.1
   assert.match(q('FULL', 'truck', 'CIV', '2908'), /Transportdokument \(fraktsedel.*högst ett släp/);
   for (const v of ['hook', 'tankc']) assert.match(q('FULL', v, 'CIV'), /ontainern ska vara godkänd enligt CSC/, v); for (const v of ['truck', 'tank', 'fobu']) assert.doesNotMatch(q('FULL', v, 'CIV'), /CSC/, v);
 });
+test('Militärt: uppvärmning, heta föremål, engångsbehållare, uppställning, tank och handelsnamn (SäkI 13), stöldskydd (1.10.3.3)', async () => {
+  const run = await app(), q = (it, l = 'FULL', v = 'truck', m = 'MIL') => { doc(run, it, v, m); return run(`S.level='${l}';calc().req.map(q => q.t + ' [' + q.s).join('|')`); };
+  const A = [['0012', '', 5]], EL = /bara med elektrisk motorvärmare/, B = /bara tillåten med Motorvärmare 271/, N = /Värm inte fordonet med blåslampa/, H = /heta tältspisar/, U = /avskild från huvudvägar/, F = /slangar och rör är tömda/, M = /märkmaterielsats/;
+  assert.match(q(A), /elektrisk motorvärmare[^|]*mom 37, kap 2 mom 93\|/); assert.doesNotMatch(q(A), B); for (const l of ['VALUE', 'SPECIAL']) { assert.match(q(A, l), B, l); assert.doesNotMatch(q(A, l), EL, l); assert.match(q(A, l), H, l); }
+  assert.match(q([['0081', '', 900]], 'VALUE'), EL); // över 1000: inte värdeberäknad mängd
+  for (const v of ['tank', 'tankc', 'fobu']) { const r = q([['1202', '', 5]], 'FULL', v); assert.match(r, /elektrisk motorvärmare[^|]*kap 2 mom 128\|/, v); assert.match(r, F, v); assert.match(r, M, v); assert.doesNotMatch(q([['1202', '', 5]], 'VALUE', v), B, v); }
+  const k = q([['1202', '', 5]]); assert.match(k, N); assert.doesNotMatch(k, EL); for (const x of [H, F, M]) assert.doesNotMatch(k, x);
+  assert.match(k, U); assert.match(q([['1202', '', 5]], 'VALUE'), U); assert.doesNotMatch(q([['1202', '', 5]], 'SPECIAL'), U);
+  for (const l of ['VALUE', 'FULL']) for (const x of [EL, B, N, H, U, F, M, /engångsbehållare/, /FM FG 1000/]) for (const [un, v] of [['0012', 'truck'], ['1202', 'tank'], ['2037', 'truck']]) assert.doesNotMatch(q([[un, '', 5]], l, v, 'CIV'), x, un + l);
+  assert.match(q([['1203', '', 5]], 'FULL', 'tank', 'CIV'), /Förbränningsvärmare .* är förbjuden vid lastning/); assert.equal((q([['1203', '', 5]], 'FULL', 'tank').match(/Förbränningsvärmare/g) || []).length, 1);
+  const g = cl => run(`(() => { S.mode='MIL'; S.veh='truck'; const e = DB.rows.find(e => e.un === '2037' && e.cl === '${cl}'); return ['SPECIAL','VALUE','FULL'].map(l => { S.level = l; S.items = [{ id: e.id, qty: 1 }]; return calc().req.some(q => /engångsbehållare med brandfarlig gas/.test(q.t)); }).join(); })()`);
+  for (const c of ['5F', '5TF', '5TFC']) assert.equal(g(c), 'true,true,true', c); for (const c of ['5A', '5O', '5T']) assert.equal(g(c), 'false,false,false', c);
+  for (const how of ['LQ', 'TOM']) assert.equal(run(`S.level='VALUE'; S.items=[{ id: DB.rows.find(e => e.un === '2037' && e.cl === '5F').id, qty: 1, how: '${how}' }]; calc().req.some(q => /engångsbehållare med brandfarlig gas/.test(q.t))`), true, how);
+  for (const un of ['0081', '0082', '0083', '0084', '0241', '0331', '0332']) {
+    assert.match(q([[un, '', 5]], 'FULL', 'truck', 'CIV'), /handelsnamnet på kollit\. \[ADR-S 3\.3 \(617\)/, un); assert.match(q([[un, '', 5]]), /handelsnamnet på kollit\. Det ska också stå i godsdeklarationen\. \[SäkI 13 kap 2 mom 79, 84/, un);
+    assert.match(doc(run, [[un, '', 5]], 'truck', 'MIL').sv, /HANDELSNAMN: …/, un); assert.match(run(`dgMiss(calc()).join('|')`), /handelsnamnet på sprängämnet/, un); assert.doesNotMatch(doc(run, [[un, '', 5]]).sv, /HANDELSNAMN/, un); assert.doesNotMatch(run(`dgMiss(calc()).join('|')`), /handelsnamn/i, un);
+  }
+  const d = doc(run, [['0081', '', 5, { hn: 'Testdeg 1' }]], 'truck', 'MIL'); assert.match(d.sv, /HANDELSNAMN: Testdeg 1/); assert.match(run(`dgForm('en').flat().map(o => o.t || '').join(' ')`), /TRADE NAME: Testdeg 1/); assert.doesNotMatch(run(`dgMiss(calc()).join('|')`), /handelsnamn/i); assert.doesNotMatch(q(A), /handelsnamnet/);
+  const S = /Stöldskydd för fordon och last/; assert.match(q(A.map(() => ['0081', '', 5]), 'FULL', 'truck', 'CIV'), S); assert.match(q([['0081', '', 5]], 'VALUE', 'truck', 'CIV'), S); assert.match(q([['0081', '', 5]]), /larm och system för övervakning/); assert.doesNotMatch(q([['0081', '', 5]], 'VALUE'), S); assert.match(q([['1017', '', 5]]), S); assert.doesNotMatch(q([['1202', '', 5]]), S);
+  assert.match(q([['1202', '', 5]], 'VALUE'), /gäller i 10 år/); assert.match(k, /gäller i 5 år\. Ta också med militärt förarbevis/); assert.match(q([['1202', '', 5]], 'FULL', 'truck', 'CIV'), /Det gäller i 5 år\. \[/);
+});

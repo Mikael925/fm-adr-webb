@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.14.8';
+const VERSION = '0.14.9';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -166,7 +166,7 @@ function calc() {
     R('Minst 1 brandsläckare, 2 kg pulver.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 40' : 'ADR-S 1.1.3.6.2, 8.1.4.2');
     slack();
     if (!lvlOver) R('Inga orange skyltar på fordonet.', mil ? 'SäkI 13 kap 1 mom 44' : 'ADR-S 1.1.3.6.2');
-    if (mil) R('Föraren: minst utbildning för värdeberäknad mängd. Ta med bevis: förarbevis med "FM FG 1000" eller utbildningsintyg.', 'SäkI 13 kap 1 mom 17, 19, 44');
+    if (mil) R('Föraren: minst utbildning för värdeberäknad mängd. Ta med bevis: förarbevis med "FM FG 1000" eller utbildningsintyg. Behörigheten gäller i 10 år, med minst en repetitionsutbildning under tiden.', 'SäkI 13 kap 1 mom 17, 19, 21, 44');
     else R('Föraren: utbildning för farligt gods efter sitt ansvar och sina uppgifter. ADR-intyg krävs inte.', 'ADR-S 1.3.1, 1.3.2, 8.2.3');
     if (mil) R('Skriftliga instruktioner i kontrollboken. Läs dem före transport.', level === 'SPECIAL' ? 'SäkI 13 kap 1 mom 41' : 'SäkI 13 kap 1 mom 44, tabell 2:10');
     if (mil && level === 'VALUE' && items.some(i => i.e.c === '1')) {
@@ -185,7 +185,7 @@ function calc() {
     if (!exc) R('Skriftliga instruktioner i hytten, på ett språk som alla i besättningen kan läsa och förstå. Ny text från 2027. Den gamla får användas till och med 2027-12-31.', 'ADR-S 5.4.3, 1.6.1.58');
     if (adr.some(i => ['3536', '3563', '3564'].includes(i.e.un))) R('Batterier installerade i lastbärare: orange skylt med farlighetsnummer och UN-nummer även på lastbärarens båda sidor.', 'ADR-S 5.3.2.1.4');
     if (exc) R('Föraren: utbildning för uppgiften. ADR-intyg krävs inte för undantagna kollin i klass 7.', 'ADR-S 8.2.3, 8.5 S5');
-    else R('Föraren: ADR-intyg' + (mil ? ' + militär utbildning.' : '.'), mil ? 'SäkI 13 kap 1 mom 22, 45' : 'ADR-S 8.2.1');
+    else R('Föraren: ADR-intyg. Det gäller i 5 år.' + (mil ? ' Ta också med militärt förarbevis med "FM FG 1000" eller utbildningsintyg.' : ''), mil ? 'SäkI 13 kap 1 mom 19, 22, 45, ADR-S 8.2.2.8.2' : 'ADR-S 8.2.1, 8.2.2.8.2');
     if (!exc) R('Övningskör inte med fordonet när lasten kräver ADR-intyg.', 'ADR-S bilaga S 10.8');
     R('Id-handling med foto för varje person i fordonet.', mil ? 'SäkI 13 kap 2 mom 60, ADR-S 1.10.1.4, 8.1.2.1 (d)' : 'ADR-S 1.10.1.4, 8.1.2.1 (d)');
     R('Stäng av motorn vid lastning och lossning, om den inte behövs för pump eller annan utrustning.', mil ? 'SäkI 13 kap 2 mom 63, ADR-S 8.3.6' : 'ADR-S 8.3.6');
@@ -197,6 +197,7 @@ function calc() {
     if (tank && !block && mil && items.some(i => i.e.c === '3')) R('Lastplan för tank med i fordonet.', 'SäkI 13 kap 2 mom 39, 112');
   }
   if (adr.length && level !== 'SPECIAL') watchReq(adr, veh.kind === 'tank').forEach(([t, s]) => R(t, s));
+  if (adr.length && mil && level !== 'SPECIAL') R('Ställ upp fordonet på en lämplig plats, avskild från huvudvägar och bebyggelse, där allmänheten normalt inte kör eller samlas.', 'SäkI 13 kap 2 mom 57');
   if (adr.length) {
     const ex = adr.some(i => i.e.c === '1');
     R(mil ? 'Rök inte och använd inte öppen eld närmare än 15 m från fordonet. Gäller också e-cigaretter.' : ex ? 'Rök inte och använd inte öppen eld i eller nära fordonet. Gäller också e-cigaretter.' : 'Rök inte i eller nära fordonet vid lastning, lossning och annan hantering. Gäller också e-cigaretter.', (mil ? 'SäkI 13 kap 2 mom 56, ' : '') + 'ADR-S 8.3.5' + (ex ? ', 8.5 S1(3), 7.5.11 CV2(2)' : ''));
@@ -204,22 +205,29 @@ function calc() {
     if (level !== 'SPECIAL' && !exc) kontrollReq(adr, veh, mil).forEach(([t, s]) => R(t, s));
     if (level !== 'SPECIAL' && !exc && !tankV) packReq(adr.filter(i => i.e.how !== 'TOM'), veh, mil).forEach(([t, s]) => R(t, s));
     if (tankV) tuReq(adr, veh).forEach(([t, s]) => R(t, s));
-    if (mil && adr.some(i => i.e.c === '1')) R(KLICK, 'SäkI 13 kap 1 mom 35');
+    if (mil && adr.some(i => i.e.c === '1')) {
+      R(KLICK, 'SäkI 13 kap 1 mom 35');
+      R('Lasta inte materiel som kan antända lasten på samma fordon, till exempel heta tältspisar.', 'SäkI 13 kap 1 mom 36');
+    }
+    if (mil) milVarme(adr, level === 'FULL' || lvlOver || tank, veh).forEach(([t, s]) => R(t, s));
+    const hn = adr.filter(i => isHn(i.e) && i.e.how !== 'TOM');
+    if (hn.length) R(`${unqOf(hn)}: skriv också handelsnamnet på kollit.${mil && level !== 'SPECIAL' ? ' Det ska också stå i godsdeklarationen.' : ''}`, (mil ? `SäkI 13 kap 2 mom 79${level !== 'SPECIAL' ? ', 84' : ''}, ` : '') + 'ADR-S 3.3 (617)');
     loadReq(adr, level, veh, mil, exc, exCheck({ items })).forEach(([t, s]) => R(t, s));
   }
   if (level !== 'SPECIAL') {
     const hr = highRisk(adr, level === 'FULL', tankV), h1 = hr.filter(i => i.e.c === '1'), hx = hr.filter(i => i.e.c !== '1');
     if (h1.length && mil && level === 'VALUE') R(`${unqOf(h1)}: SäkI kräver inte skyddsplan vid värdeberäknad mängd. Reglerna för skyddad transport i H SÄK VapAm gäller ändå. Kontrollera dem.`, 'SäkI 13 kap 1 mom 47, kap 2 mom 60');
-    else if (h1.length) R(`${unqOf(h1)}: gods med hög riskpotential. Skyddsplan krävs.${mil ? ' Skyddad transport i transportnivå 2–4 enligt H SÄK VapAm motsvarar den.' : ''}`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2' + (level === 'FULL' ? '' : ', 1.1.3.6.2'));
+    else if (h1.length) R(`${unqOf(h1)}: gods med hög riskpotential. Skyddsplan krävs. ${stold(mil)}${mil ? ' Skyddad transport i transportnivå 2–4 enligt H SÄK VapAm motsvarar skyddsplanen.' : ''}`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2, 1.10.3.3' + (level === 'FULL' ? '' : ', 1.1.3.6.2'));
     if (h1.length && !mil && level === 'VALUE') R('Id-handling med foto för varje person i fordonet.', 'ADR-S 1.10.1.4, 1.1.3.6.2');
-    if (hx.length) R(`${unqOf(hx)}: gods med hög riskpotential. Skyddsplan krävs. Fråga säkerhetsrådgivaren.`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2');
+    if (hx.length) R(`${unqOf(hx)}: gods med hög riskpotential. Skyddsplan krävs. ${stold(mil)} Fråga säkerhetsrådgivaren.`, (mil ? 'SäkI 13 kap 2 mom 60, ' : '') + 'ADR-S 1.10.3.1.2, 1.10.3.2, 1.10.3.3');
     const c7 = adr.filter(i => i.e.c === '7' && ![...EXC7, '2912'].includes(i.e.un));
-    if (level === 'FULL' && c7.length) R(`${unqOf(c7)}: skyddsplan krävs om aktiviteten i ett kolli når gränsvärdet (3000 A2, eller tabell 1.10.3.1.3). Appen vet inte aktiviteten. Kontrollera.`, 'ADR-S 1.10.3.1.3, 1.10.3.2');
+    if (level === 'FULL' && c7.length) R(`${unqOf(c7)}: skyddsplan och stöldskydd för fordon och last krävs om aktiviteten i ett kolli når gränsvärdet (3000 A2, eller tabell 1.10.3.1.3). Appen vet inte aktiviteten. Kontrollera.`, 'ADR-S 1.10.3.1.3, 1.10.3.2, 1.10.3.3');
   }
   if (items.length && !adr.length) { req.length = 0; if (!items.some(i => SPEC55[i.e.un] || spOf(i.e) || i.e.how)) R('Lastsäkra godset. ADR ställer inga krav på fordon och förare för den här lasten.', 'ADR-S tabell A'); }
   spec55(items).forEach(([t, s]) => R(t, s));
   spec33(items.filter(i => !i.e.how), tankV).forEach(([t, s]) => R(t, s));
   howReq(items, adr, veh, mil).forEach(([t, s]) => R(t, s));
+  if (mil && items.some(i => i.e.un === '2037' && /F/.test(i.e.cl || ''))) R('UN 2037, engångsbehållare med brandfarlig gas: den får inte sitta på kök eller annan utrustning under transporten. Skydda ventilen. Lägg behållaren i en ytterförpackning, så att den inte kan välta eller falla. Kasta den inte och utsätt den inte för stötar. Hantera tömda som fyllda: samla dem i en ytterförpackning och förvara dem separat. Ta inte med skadade behållare där personal åker.', 'SäkI 13 kap 1 mom 39');
   if (level !== 'SPECIAL') docReq(items, adr, level, veh, mil, exc).forEach(([t, s]) => R(t, s));
   const lq0 = items.filter(i => i.e.how && free(i.e) && !(i.qty > 0));
   if (lq0.length) W(`${unqOf(lq0)}: skriv ${lq0.some(i => i.e.how === 'LQ') ? 'bruttovikten för begränsad mängd. Över 8 ton gäller fler regler' : 'antalet kollin för reducerad mängd. Högst 1000 kollin är tillåtet'}.`, lq0.some(i => i.e.how === 'LQ') ? 'ADR-S 3.4.12, 3.4.14' : 'ADR-S 3.5.5');
@@ -286,8 +294,11 @@ const EXC7 = ['2908', '2909', '2910', '2911'];
 function specialS(items, level, tank, mil) {
   const out = [], g = n => items.filter(i => (i.e.sk || []).includes(n)), full = level === 'FULL';
   if (g(2).length && !tank) out.push(['Täckt fordon: gå bara in i lastutrymmet med en lampa som inte kan antända ångor eller gas.', (mil ? 'SäkI 13 kap 2 mom 56, ' : '') + 'ADR-S 8.5 S2(1)']);
-  if (g(2).length && tank && full) out.push(['Jorda fordonet innan tanken fylls eller töms. Begränsa fyllningshastigheten. Stäng av bränslevärmare vid lastning och lossning.', (mil ? 'SäkI 13 kap 2 mom 127, ' : '') + 'ADR-S 8.5 S2(2), S2(3)']);
-  if (mil && full && vehOf(S.veh).kind === 'ibc' && g(2).length) out.push(['FoBu: koppla ihop IBC-behållaren och fyllningssystemet elektriskt före fyllning och tömning. Begränsa fyllningshastigheten. Lämna inte fordonet utan tillsyn.', 'SäkI 13 kap 2 mom 127']);
+  if (g(2).length && tank && full) out.push(['Jorda fordonet innan tanken fylls eller töms. Begränsa fyllningshastigheten.' + (mil ? '' : ' Förbränningsvärmare (till exempel dieselvärmare) är förbjuden vid lastning och lossning och på lastningsplatser.'), mil ? 'SäkI 13 kap 2 mom 127, ADR-S 8.5 S2(3)' : 'ADR-S 8.5 S2(2), S2(3)']);
+  if (mil && full && vehOf(S.veh).kind === 'ibc' && g(2).length) out.push(['FoBu: koppla ihop IBC-behållaren och fyllningssystemet elektriskt före fyllning och tömning. Begränsa fyllningshastigheten.', 'SäkI 13 kap 2 mom 127']);
+  if (mil && full && vatTank(items, vehOf(S.veh))) out.push(
+    ['Fyllning och tömning: lämna inte fordonet utan tillsyn. Kontrollera att varan är rätt. Hindra spill. Arbetet ska snabbt kunna avbrytas. Kontrollera före avfärd att slangar och rör är tömda.', 'SäkI 13 kap 2 mom 127'],
+    ['Drivmedelsfordon: ta med märkmaterielsats enligt TO MF DRIVMAT 700-016143.', 'SäkI 13 kap 2 mom 102']);
   if (g(4).length && level !== 'SPECIAL') out.push([`${unqOf(g(4))}: temperaturkontroll krävs eller kan krävas. Kontrollera kontrolltemperatur och nödtemperatur. Skydda lasten mot sol och värme.`, 'ADR-S 8.5 S4, 7.1.7']);
   if (!full) return out;
   const s9 = [...g(9)], q8 = clean(g(8).reduce((a, i) => a + i.qty, 0));
@@ -296,6 +307,17 @@ function specialS(items, level, tank, mil) {
   if (q8 > 2000 || (g(8).some(i => stOf(i) !== 'S') && q8 * 3 > 2000)) out.push([`${unqOf(g(8))} över 2000 kg: stanna så långt möjligt inte för service nära bebodda eller besökta platser. Längre stopp där kräver medgivande från behörig myndighet.${q8 > 2000 ? '' : ' Kontrollera vikten, för appen har mängden i liter.'}`, 'ADR-S 8.5 S8']);
   if (g(10).length) out.push([`${unqOf(g(10))}: april till oktober, skydda kollina mot solen när fordonet står uppställt.`, 'ADR-S 8.5 S10']);
   return out;
+}
+const stold = mil => `Stöldskydd för fordon och last${mil ? ' (larm och system för övervakning)' : ''} ska finnas, vara inkopplat och fungera.`;
+// Sprängämnen där handelsnamnet också ska anges (särbestämmelse 617, SäkI 13 kap 2 mom 79 och 84).
+const isHn = e => ['0081', '0082', '0083', '0084', '0241', '0331', '0332'].includes(e.un);
+// Brandfarlig vätska i tank, tankcontainer eller fordonsburen tankutrustning (IBC).
+const vatTank = (items, veh) => veh.kind !== 'pkg' && items.some(i => labelsOf(i.e).includes('3'));
+// Uppvärmning av fordonet (SäkI 13 kap 1 mom 37, kap 2 mom 93 och 128). over: mer än värdeberäknad mängd, eller tank.
+function milVarme(items, over, veh) {
+  const c1 = items.some(i => i.e.c === '1'), v3 = vatTank(items, veh), F = 'Förbränningsvärmare (till exempel dieselvärmare) är förbjuden vid lastning och lossning och på lastningsplatser.';
+  if (over && (c1 || v3)) return [[`Värm fordonet bara med elektrisk motorvärmare. ${F}`, `SäkI 13 kap 1 mom 37, kap 2 mom ${[c1 && '93', v3 && '128'].filter(Boolean).join(', ')}`]];
+  return [[`${F} ${over ? 'Värm inte fordonet med blåslampa.' : 'Blåslampa är bara tillåten med Motorvärmare 271. Lämna den inte utan bevakning, och ha en brandsläckare framme.'}`, 'SäkI 13 kap 1 mom 37' + (c1 ? ', kap 2 mom 93' : '')]];
 }
 const KLICK = 'Klickad eller skadad ammunition: lasta den inte som vanlig ammunition. Den får bara köras från skjutplatsen till närmaste lämpliga plats för förvaring eller destruktion, och bara om allt är gjort så att det är helt säkert. Utanför övnings- eller skjutfält: tillstånd av HKV i samråd med MSB (nu MCF). Finkalibrig: enligt MSB:s tillstånd. OXA: rör den inte. Reglerna finns i H Am- och minröj.';
 // Kontroll före lastning: handlingar, fordon, tank, IBC och kollin.
@@ -1028,6 +1050,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.14.9', d: '2026-12-26', fix: ['Militär: värm fordonet på rätt sätt, och lasta inte heta tältspisar med ammunition.', 'Militär: gasbehållare för kök (UN 2037), plats för uppställning, och kontroll vid fyllning och tömning av tank.', 'Sprängämne, t.ex. UN 0081: handelsnamnet på kollit och i den militära godsdeklarationen.', 'Gods med hög riskpotential: stöldskydd för fordon och last.', 'Hur länge ADR-intyg (5 år) och FM FG 1000 (10 år) gäller.'] },
   { v: '0.14.8', d: '2026-12-26', fix: ['Högst ett släp vid ADR fullt, och ansluten ABS-kabel till tungt släp.', 'Brandsläckare: hel plomb, datum för kontroll, lätt att nå och skydd mot väder.', 'Före lastning: fordonet får inte bli överlastat.', 'Container och tankcontainer: kontrollera att den är godkänd.', 'Godsdeklarationen ska vara i förarhytten. Digital form går bra.'] },
   { v: '0.14.7', d: '2026-12-26', fix: ['Övningskör inte med fordon som kräver ADR-intyg.', 'Godsdeklaration: vilka språk ni behöver utomlands, och stuvningsintyg när lasten ska vidare med båt.', 'Skriftliga instruktioner: på ett språk som alla i besättningen förstår.', 'Bensin i tank från depå: gasåterföring, jordning och skydd mot överfyllning.'] },
   { v: '0.14.6', d: '2026-12-26', fix: ['Olika farligt gods i samma kolli: råd om vad ni får packa ihop. Egen rad för klass 1.', 'Fem ämnen som bara får vara i tryckkärl, t.ex. UN 1051: inga råd om dunkar och fat.', 'Stora tömda föremål utan förpackning: tillstånd från myndigheten.'] },
@@ -1308,7 +1331,7 @@ function tomName(i, en) {
   return `${i.pk ? fmt(i.pk) + ' × ' : ''}${(en ? ['EMPTY PACKAGING', 'EMPTY RECEPTACLE', 'EMPTY IBC', 'EMPTY LARGE PACKAGING'] : ['TÖMD FÖRPACKNING', 'TÖMT KÄRL', 'TÖMD IBC-BEHÅLLARE', 'TÖMD STORFÖRPACKNING'])[k]}, ${docLab(i.e)}`;
 }
 // Fler uppgifter i godsdeklarationen (5.4.1.1.19, 5.4.1.2). Fälten sparas på varan.
-const DGX = ['kl', 'nuk', 'frm', 'akt', 'kat7', 'ti', 'fis', 'crt', 'a2', 'atg', 'ans', 'gas', 'hall', 'rest', 'p101', 'p101l', 'el1', 'gk', 'prv', 'k41', 'p99', 'brg'];
+const DGX = ['kl', 'nuk', 'frm', 'akt', 'kat7', 'ti', 'fis', 'crt', 'a2', 'atg', 'ans', 'gas', 'hall', 'rest', 'p101', 'p101l', 'el1', 'gk', 'prv', 'k41', 'p99', 'brg', 'hn'];
 const isR7 = e => e.c === '7' && !EXC7.includes(e.un);
 const FISS = e => isR7(e) && /FISSILT/.test(e.sv); // versaler: fissilt. "ej fissilt eller undantaget fissilt" är gemener
 const CERT7 = ['2916', '2917', '2919', '2977', '2978', '3323', '3324', '3325', '3326', '3327', '3328', '3329', '3330', '3331', '3332', '3333'];
@@ -1337,6 +1360,7 @@ const isP99 = e => (pi(e, 'P099') || pi(e, 'IBC99')) && vehOf(S.veh).kind !== 't
 const kanBrg = i => isBrg(i.e) && i.e.how !== 'TOM' && vehOf(S.veh).kind !== 'tank';
 function docX(i, en) {
   const D = '……………', o = [], p52 = i.e.c === '5.2';
+  if (S.mode === 'MIL' && isHn(i.e)) o.push(`${en ? 'TRADE NAME' : 'HANDELSNAMN'}: ${i.hn || D}`);
   if (i.e.c === '1' && i.p101) o.push(`${en ? 'PACKAGING APPROVED BY THE COMPETENT AUTHORITY OF' : 'FÖRPACKNINGEN ÄR GODKÄND AV BEHÖRIG MYNDIGHET I'} ${i.p101l || D}`);
   if (i.p99 && isP99(i.e)) o.push(en ? 'PACKAGING APPROVED BY THE COMPETENT AUTHORITY' : 'FÖRPACKNINGEN ÄR GODKÄND AV BEHÖRIG MYNDIGHET');
   if (i.brg && kanBrg(i)) o.push(isFlaska(i.e) ? (en ? 'SALVAGE PRESSURE RECEPTACLE' : 'BÄRGNINGSTRYCKKÄRL') : en ? 'SALVAGE PACKAGING' : 'BÄRGNINGSFÖRPACKNING');
@@ -1363,7 +1387,7 @@ function dgFields(i) {
     + `<div class="muted">Flera kollin: ta med en lista med uppgifterna för varje kolli. Komplett last väljer du i Räkna.</div>${src('ADR-S 5.4.1.2.5.1, 5.4.1.2.5.2')}` : '')
     + (is62(e) ? f('ans', 'Ansvarig person: namn och telefonnummer') : '') + (isMix(i) ? f('gas', 'Blandningens sammansättning i volym- eller viktprocent', 300) : '')
     + (isKyld(i) ? (i.hall === '-' ? '' : f('hall', 'Hålltiden upphör (DD/MM/ÅÅÅÅ), t.ex. 24/01/2027', 10)) + `<div class="chips" style="margin-top:6px"><button class="${i.hall === '-' ? 'on' : ''}" data-act="dghall" data-i="${i.idx}">${i.hall === '-' ? '☑' : '☐'} Hålltiden är inte beräknad enligt 4.2.3.7.1 eller 4.3.3.5</button></div>` : '')
-    + (e.un === '3509' ? f('rest', 'Rester av klass, t.ex. 3, 4.1, 6.1', 60) : '') + (e.c === '1' && i.p101 ? f('p101l', 'P101: landet som har godkänt, t.ex. S', 40) : '');
+    + (e.un === '3509' ? f('rest', 'Rester av klass, t.ex. 3, 4.1, 6.1', 60) : '') + (e.c === '1' && i.p101 ? f('p101l', 'P101: landet som har godkänt, t.ex. S', 40) : '') + (S.mode === 'MIL' && isHn(e) ? f('hn', 'Handelsnamn på sprängämnet') : '');
 }
 // Uppgifter som saknas i fälten ovan.
 function missX(it) {
@@ -1378,6 +1402,7 @@ function missX(it) {
   it.filter(i => isMix(i) && !i.gas && MIXN[i.e.un]).forEach(i => M([i], `sammansättningen behövs inte om det tekniska namnet är ${MIXN[i.e.un].split('|').map(x => `Blandning ${x}`).join(', ')}.${i.e.un === '1965' ? ' Bara "propan" eller "butan" räcker inte i tank.' : ''}`, 'ADR-S 3.3 (581, 582, 583)'));
   M(it.filter(i => isKyld(i) && i.hall !== '-' && !/^\d\d\/\d\d\/\d{4}$/.test(i.hall || '')), 'datum när hålltiden upphör (DD/MM/ÅÅÅÅ).', 'ADR-S 5.4.1.2.2 d');
   M(it.filter(i => i.e.un === '3509' && !restKl(i.rest)), 'klasserna för resterna, till exempel 3, 4.1, 6.1.', 'ADR-S 5.4.1.1.19');
+  if (S.mode === 'MIL') M(it.filter(i => isHn(i.e) && !i.hn), 'handelsnamnet på sprängämnet.', 'SäkI 13 kap 2 mom 84');
   M(it.filter(i => i.e.c === '1' && i.p101 && !i.p101l), 'landet vars myndighet har godkänt förpackningen (P101).', 'ADR-S 5.4.1.2.1 e, 4.1.4.1 P101');
   return m;
 }
