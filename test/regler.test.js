@@ -487,4 +487,34 @@ test('Maskin över 1000 liter: tunnelkoden räknas med (363 l), rätt ord för g
   assert.doesNotMatch(w("[['3528','',1,{big:'ja'}]]"), /hela lasten/);
   assert.match(w("[['3529','',1,{big:'ja'}]]"), /gasens bränsletank är över 1000 liter \(vattenvolym\)/); assert.doesNotMatch(w("[['3529','',1]]"), /flytande/); assert.match(w("[['3528','',1]]"), /1000 liter flytande bränsle/);
   assert.match(req(run, 'CIV', 'FULL', "[['3171','',1]]"), /Ta bort batteriet.*667 b, c/);
+test('Lastning, passagerare och certifikat: rätt nivå (1.1.3.6.2)', async () => {
+  const run = await app(), q = (m, l, rows, veh) => req(run, m, l, rows, veh);
+  const full = /Ta inte med passagerare|parkeringsbromsen|Certifikat om godkännande|lasta och lossa inte på allmän plats|minst 50 m|täckt fordon eller fordon med presenning/;
+  for (const un of ['0081', '1203', '1428', '1051', '2814']) assert.doesNotMatch(q('CIV', 'VALUE', `[['${un}','',1]]`), full, un);
+  const x = q('CIV', 'FULL', "[['0081','',10]]");
+  assert.match(x, /Ta inte med passagerare/); assert.match(x, /parkeringsbromsen/); assert.match(x, /EX\/II- eller EX\/III-fordon/); assert.match(x, /allmän plats i tätt/); assert.match(x, /minst 50 m/); assert.doesNotMatch(x, /SäkI|polisen/);
+  assert.match(q('CIV', 'FULL', "[['0081','',1001]]"), /Certifikat om godkännande för EX\/III-fordon/);
+  assert.match(q('MIL', 'FULL', "[['0081','',10]]"), /informera alltid polisen/);
+  for (const un of ['0012', '0336', '1203']) assert.doesNotMatch(q('CIV', 'FULL', `[['${un}','',10]]`), /Certifikat om/, un);
+  for (const l of ['VALUE', 'FULL']) { const t = q('CIV', l, "[['1203','',10]]"); assert.match(t, /Öppna inte kollin/); assert.match(t, /gnistor/); }
+  assert.doesNotMatch(q('MIL', 'SPECIAL', "[['1203','',10]]"), /Öppna inte kollin|Personal och/);
+  assert.match(q('MIL', 'VALUE', "[['1203','',10]]"), /på flaket samtidigt/); assert.doesNotMatch(q('CIV', 'VALUE', "[['1203','',10]]"), /flaket/);
+  for (const un of ['2908', '2915', '2814']) assert.doesNotMatch(q('CIV', 'FULL', `[['${un}','',1]]`), /gnistor/, un);
+  assert.match(q('CIV', 'FULL', "[['2978','',1]]"), /gnistor/); assert.doesNotMatch(q('CIV', 'FULL', "[['2908','',1]]"), /passagerare/);
+});
+test('Certifikat för tank: FL före AT (ADR-S 7.4.2)', async () => {
+  const run = await app(), q = (rows, v) => (req(run, 'CIV', 'FULL', rows, v).match(/Certifikat om[^|]*/) || [''])[0];
+  assert.match(q("[['1203','',10]]", 'tank'), /FL-fordon \(fast tank över 1/); assert.match(q("[['1824','II',10]]", 'tank'), /AT- eller FL-fordon/);
+  assert.match(q("[['1824','II',10],['1203','',10]]", 'tankc'), /för FL-fordon \(tankcontainer över 3/); assert.equal(q("[['1203','',10]]", 'truck'), '');
+});
+test('Gas, livsmedel och gasflaskor (CV9, CV10, CV28, CV36, V1)', async () => {
+  const run = await app(), q = (m, l, un, v) => req(run, m, l, `[['${un}','',1]]`, v);
+  for (const l of ['VALUE', 'FULL']) {
+    assert.match(q('CIV', l, '1965'), /INGEN VENTILATION.*25 mm/); assert.match(q('CIV', l, '1965'), /gasflaskor: lägg dem/); assert.match(q('CIV', l, '1965'), /kasta inte kollina/);
+    assert.match(q('CIV', l, '2810'), /minst 0,8 m/); assert.match(q('MIL', l, '1057'), /tillräcklig ventilation/); assert.doesNotMatch(q('CIV', l, '1203'), /VENTILATION|0,8 m|gasflaskor/);
+  }
+  assert.doesNotMatch(q('CIV', 'FULL', '1965', 'tank'), /VENTILATION|gasflaskor|Öppna inte kollin/); assert.match(q('CIV', 'FULL', '1428'), /Skydda kollina mot fukt/);
+  const n = f => run(`DB.rows.filter(e => ${f}).length`);
+  assert.deepEqual([1, 9, 10, 28, 36].map(c => n(`(e.cv || []).includes(${c})`)), [597, 249, 198, 956, 216]); assert.deepEqual([1, 2].map(c => n(`(e.v || []).includes(${c})`)), [251, 346]);
+  assert.deepEqual(['FL', 'AT', 'EX/III'].map(c => n(`e.vt === '${c}'`)), [750, 1439, 2]);
 });

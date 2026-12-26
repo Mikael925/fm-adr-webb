@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.12.3';
+const VERSION = '0.13.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -183,6 +183,7 @@ function calc() {
     const ex = adr.some(i => i.e.c === '1');
     R(mil ? 'Rök inte och använd inte öppen eld närmare än 15 m från fordonet. Gäller också e-cigaretter.' : ex ? 'Rök inte och använd inte öppen eld i eller nära fordonet. Gäller också e-cigaretter.' : 'Rök inte i eller nära fordonet vid lastning, lossning och annan hantering. Gäller också e-cigaretter.', (mil ? 'SäkI 13 kap 2 mom 56, ' : '') + 'ADR-S 8.3.5' + (ex ? ', 8.5 S1(3)' : ''));
     specialS(adr, level, tankV, mil).forEach(([t, s]) => R(t, s));
+    loadReq(adr, level, veh, mil, exc, exCheck({ items })).forEach(([t, s]) => R(t, s));
   }
   if (level !== 'SPECIAL') {
     const hr = highRisk(adr, level === 'FULL', tankV), h1 = hr.filter(i => i.e.c === '1'), hx = hr.filter(i => i.e.c !== '1');
@@ -262,6 +263,38 @@ function specialS(items, level, tank, mil) {
   if (s9.length) out.push([`${unqOf(s9)}: stanna så långt möjligt inte för service nära bebodda eller besökta platser. Längre stopp där kräver medgivande från behörig myndighet.`, 'ADR-S 8.5 S9']);
   if (q8 > 2000 || (g(8).some(i => stOf(i) !== 'S') && q8 * 3 > 2000)) out.push([`${unqOf(g(8))} över 2000 kg: stanna så långt möjligt inte för service nära bebodda eller besökta platser. Längre stopp där kräver medgivande från behörig myndighet.${q8 > 2000 ? '' : ' Kontrollera vikten, för appen har mängden i liter.'}`, 'ADR-S 8.5 S8']);
   if (g(10).length) out.push([`${unqOf(g(10))}: april till oktober, skydda kollina mot solen när fordonet står uppställt.`, 'ADR-S 8.5 S10']);
+  return out;
+}
+// Lastning, passagerare och certifikat (v, cv och vt i adr.json: V-koder, CV-koder och fordon för tank).
+// Vid 1.1.3.6 gäller inte V1, V2, CV1, 8.1.2.2 (a), 8.3.1, 8.3.7 och S1(4)–(5). Resten gäller också där (1.1.3.6.2).
+function loadReq(items, level, veh, mil, exc, exr) {
+  if (level === 'SPECIAL') return [];
+  const out = [], P = (t, s) => out.push([t, s]), full = level === 'FULL', tank = veh.kind === 'tank';
+  const v = n => items.filter(i => (i.e.v || []).includes(n)), cv = n => items.filter(i => (i.e.cv || []).includes(n));
+  const c1 = items.filter(i => i.e.c === '1'), m = (mom, s) => (mil ? `SäkI 13 kap 2 mom ${mom}, ` : '') + s;
+  if (full && !exc) P(`Ta inte med passagerare. Bara fordonsbesättningen får åka med.${items.every(i => i.e.c === '7') ? ' Gäller inte om alla kollin har etikett 7A (I-VIT).' : ''}`, 'ADR-S 8.3.1' + (items.every(i => i.e.c === '7') ? ', 8.5 S6' : ''));
+  if (mil && !tank) P(full ? 'Personal och farligt gods får inte vara i samma utrymme eller på samma flak. Det ska finnas ett separat karosseri mellan dem.' : 'Personal och farligt gods får inte vara i passagerarutrymmet eller på flaket samtidigt. Lägg godset i last- eller bagageutrymmet.', 'SäkI 13 kap 2 mom 53');
+  if (full) P(`Dra åt parkeringsbromsen när du parkerar.${S.veh === 'trailer' ? ' Släp utan broms: lägg minst en stoppkloss.' : ''}`, m(64, 'ADR-S 8.3.7'));
+  if (!tank) P('Öppna inte kollin med farligt gods. Det gäller föraren och medhjälparen.', 'ADR-S 8.3.3');
+  // Undantag: S3 (klass 6.2), S5 (UN 2908–2911) och S6 (klass 7 utan annan fara).
+  if (items.some(i => i.e.c !== '6.2' && !EXC7.includes(i.e.un) && !(i.e.c === '7' && labelsOf(i.e).every(l => l[0] === '7')))) P('Använd bara lampor utan metallyta som kan ge gnistor.', full ? m(41, 'ADR-S 8.3.4') : 'ADR-S 8.3.4');
+  if (full) {
+    const cert = (k, s) => P(`Certifikat om godkännande för ${k} i hytten. Kontrollera att det gäller (ett år).${veh.v === 'trailer' ? ' Släpets certifikat får vara på släpet.' : ''}`, s);
+    if (tank) {
+      const vt = ['EX/III', 'FL', 'AT'].find(k => items.some(i => i.e.vt === k));
+      if (vt) cert(`${vt === 'AT' ? 'AT- eller FL-fordon' : vt + '-fordon'} (${veh.cont ? 'tankcontainer över 3 m³' : 'fast tank över 1 m³'})`, (mil && items.some(i => i.e.c === '3') ? 'SäkI 13 kap 2 mom 103, ' : '') + 'ADR-S 7.4.2, 8.1.2.2 (a), 9.1.1.2, 9.1.3');
+    } else if (v(2).length && !(exr && exr.free)) cert(exr && exr.iiiOnly ? 'EX/III-fordon' : 'EX/II- eller EX/III-fordon', m(90, 'ADR-S 7.2.4 V2, 8.1.2.2 (a), 9.1.3'));
+    if (cv(1).length) P(`${unqOf(cv(1))}: lasta och lossa inte på allmän plats i tättbebyggt område utan särskilt tillstånd. Utanför tättbebyggt område: meddela myndigheten först, om det inte är absolut nödvändigt av säkerhetsskäl.${mil && c1.length ? ' Klass 1: informera alltid polisen.' : ''} Skilj olika slags gods åt enligt etiketterna.`, (mil && c1.length ? 'SäkI 13 kap 2 mom 96, ' : '') + 'ADR-S 7.5.11 CV1' + (c1.length ? ', 8.5 S1(4)' : ''));
+    if (c1.length) P(`Klass 1: håll minst 50 m mellan transportenheterna i kolonn${mil ? ' och när de står uppställda' : ''}. Håll också minst 50 m mellan stillastående fordon som lastar eller lossar på allmän plats.`, m('96, 97', 'ADR-S 8.5 S1(4), S1(5)'));
+  }
+  if (tank) return out;
+  if (full && v(1).length) P(`${unqOf(v(1))}: ${veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning'}. Skydda kollina mot fukt.`, m(52, 'ADR-S 7.2.4 V1'));
+  if (cv(9).length) P(`${unqOf(cv(9))}: kasta inte kollina och utsätt dem inte för stötar. Stuva kärlen så att de inte kan välta eller falla.`, 'ADR-S 7.5.11 CV9');
+  if (cv(10).length) P(`${unqOf(cv(10))}, gasflaskor: lägg dem längs eller tvärs fordonet, men tvärs nära framväggen. Stabila flaskor får stå. Kila eller bind fast liggande flaskor. Korta flaskor med stor diameter (cirka 30 cm eller mer) får ligga längs överallt, med ventilskyddet mot mitten.`, 'ADR-S 7.5.11 CV10');
+  const MARK = '"VARNING INGEN VENTILATION ÖPPNAS FÖRSIKTIGT"', g36 = cv(36), gas = mil ? items.filter(i => i.e.c === '2' && !g36.includes(i) && labelsOf(i.e).some(l => ['2.1', '2.3'].includes(l))) : [];
+  if (g36.length) P(`${unqOf(g36)}: välj helst ett öppet eller ventilerat fordon. Går det inte: hindra att gas kommer in i hytten, och märk lastdörrarna ${MARK} med minst 25 mm höga bokstäver.${g36.some(i => ['2211', '3314'].includes(i.e.un)) ? ' UN 2211 och 3314: märkningen behövs inte om fordonet är märkt enligt IMDG-koden 965.' : ''}`, m(52, 'ADR-S 7.5.11 CV36'));
+  if (gas.length) P(`${unqOf(gas)}: täckt fordon ska ha tillräcklig ventilation. Går det inte: märk lastdörrarna ${MARK}.`, 'SäkI 13 kap 2 mom 52');
+  if (cv(28).length) P(`${unqOf(cv(28))}: lasta inte på eller nära livsmedel, andra konsumtionsvaror eller djurfoder. Måste det ske: minst 0,8 m mellanrum, hel skiljevägg minst lika hög som kollina, annat gods utan CV28 emellan, eller helt täckta kollin.`, m(54, 'ADR-S 7.5.4, 7.5.11 CV28'));
   return out;
 }
 // Gods med hög riskpotential (ADR-S tabell 1.10.3.1.2). Ger varorna som kräver skyddsplan. Vid 1.1.3.6 bara klass 1 (1.1.3.6.2).
