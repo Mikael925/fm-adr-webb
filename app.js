@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.15.4';
+const VERSION = '0.15.5';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -367,7 +367,9 @@ const isBrg = e => !['1', '6.2', '7'].includes(e.c) && !BAT[e.un]; // bärgnings
 function packReq(items, veh, mil) {
   const out = [], P = (t, s) => out.push([t, s]), g = (...k) => items.filter(i => k.some(x => pi(i.e, x))), kolli = items.filter(i => veh.kind !== 'ibc' || !inTank(i.e, 'fobu')), sm = (mom, s) => (mil ? `SäkI 13 kap 2 mom ${mom}, ` : '') + s;
   const all = items.filter(i => !['2', '6.2', '7'].includes(i.e.c) || [...KATA, '1950'].includes(i.e.un)).filter(i => !P200X.includes(i.e.un)), katA = items.filter(i => KATA.includes(i.e.un));
-  if (all.length) P(STANG[0].toUpperCase() + STANG.slice(1), sm('19', 'ADR-S 4.1.1.1, 4.1.1.2'));
+  if (all.length) P(`${STANG[0].toUpperCase() + STANG.slice(1)} Slaget av förpackning, till exempel fat, låda eller säck, ska vara tillåtet för godset. Det står i tabell A kolumn 8 och i 4.1.4.`, sm('19', 'ADR-S 4.1.1.1, 4.1.1.2, 4.1.3.7'));
+  const fast = all.filter(i => stOf(i) === 'S' && !['1', '2'].includes(i.e.c));
+  if (fast.length) P(`${unqOf(fast)}: är smältpunkten högst 45 °C kan ämnet bli flytande på vägen. Använd då inte låda, säck eller fat av papp eller plywood som enda förpackning. Använd inte heller storsäck eller IBC-behållare av trä, papp eller mjuk plast.${fast.some(i => i.e.pg === 'I') ? ' FG I: ingen IBC-behållare, och fat eller dunk med avtagbart lock bara om de är godkända för vätska i FG I.' : ''} Smältpunkten står i säkerhetsdatabladet.`, 'ADR-S 4.1.3.4');
   if (katA.length) P(`${unqOf(katA)}: lägg en innehållsförteckning mellan sekundärförpackningen och ytterförpackningen. Är ämnet okänt, men kan höra till kategori A: skriv "Misstanke om smittförande ämne i kategori A" inom parentes efter namnet i den. Tömd förpackning: ${DESINF}`, 'ADR-S 4.1.8.3, 4.1.8.4');
   const typ = kolli.filter(i => ['I', 'II', 'III'].includes(i.e.pg) && !['1', '2', '6.2', '7'].includes(i.e.c) && stOf(i) !== 'A' && i.e.un !== '3509' && !P200X.includes(i.e.un)), fg = f => typ.filter(i => i.e.pg === f);
   if (typ.length) P(`Förpackningen ska vara typgodkänd (UN-märkt) för rätt förpackningsgrupp. ${[['I', 'X'], ['II', 'X eller Y'], ['III', 'X, Y eller Z']].filter(([f]) => fg(f).length).map(([f, b]) => `${unqOf(fg(f))} (FG ${f}): märkt ${b}.`).join(' ')} Några ämnen har egna undantag i 4.1.4.`, sm('20, 22', 'ADR-S 4.1.1.3, 6.1.3.1'));
@@ -477,9 +479,10 @@ function loadReq(items, level, veh, mil, exc, exr) {
   // Klass 7: appen vet inte transportindex och dosrat, därför en kontroll. UN 2908–2911: 1.7.1.5.1.
   // CV33 (1.1) och (3.3 b) gäller också tank. Transportindex gäller kollin och containrar, alltså också tankcontainer men inte tankbil.
   const c7 = items.filter(i => i.e.c === '7' && !EXC7.includes(i.e.un));
+  if (items.some(i => i.e.c === '7')) P(`Klass 7: lös radioaktiv förorening på utsidan av ${tank ? 'tanken' : 'kollina'} och på ${veh.cont ? 'containern och fordonet' : 'fordonet'} får vara högst 4 Bq/cm² (beta, gamma och alfa med låg giftighet) eller 0,4 Bq/cm² (annan alfa). Fråga avsändaren om mätningen. Är fordonet förorenat över gränsen: använd det inte förrän sakkunniga har sanerat det.`, 'ADR-S 4.1.9.1.2, 4.1.9.1.4, 7.5.11 CV33 (5.4)');
   if (c7.length) {
     if (!tank || veh.cont) P(`Klass 7: räkna ihop transportindex (TI)${tank ? '' : ' på etiketterna'}. Högst 50 per fordon eller container. Gäller inte komplett last och LSA-I.${tank ? '' : ' Ett kolli med TI över 10 får bara köras som komplett last.'} Klyvbart (fissilt) gods: summan av kriticitetssäkerhetsindex (CSI) högst 50, eller 100 som komplett last.`, 'ADR-S 7.5.11 CV33 (3.3)' + (tank ? '' : ', (3.4)'));
-    P(`Klass 7: dosraten får vara högst 2 mSv/h på ${tank ? 'fordonets eller tankens' : 'fordonets eller containerns'} utsida och högst 0,1 mSv/h på 2 meters avstånd. Appen vet inte dosraten. Fråga avsändaren eller mät. Är ett gränsvärde överskridet: meddela avsändaren och behörig myndighet.`, 'ADR-S 7.5.11 CV33 (3.3), (3.5), 1.7.6');
+    P(`Klass 7: dosraten får vara högst 2 mSv/h på ${tank ? 'fordonets eller tankens' : 'fordonets eller containerns'} utsida och högst 0,1 mSv/h på 2 meters avstånd.${tank ? '' : ' Varje kolli eller overpack: högst 2 mSv/h på ytan. Som komplett last: högst 10 mSv/h, men över 2 mSv/h bara om fordonet har en avgränsning mot obehöriga, kollit är säkrat och ni inte lastar eller lossar på vägen.'} Appen vet inte dosraten. Fråga avsändaren eller mät. Är ett gränsvärde överskridet: meddela avsändaren och behörig myndighet.`, `ADR-S ${tank ? '' : '4.1.9.1.11, 4.1.9.1.12, '}7.5.11 CV33 (3.3), (3.5), 1.7.6`);
     const dist = 'Allmänheten, högst 50 timmar per år: 1 m vid TI 2, 4 m vid TI 20 och 6,5 m vid TI 50. Längre tid och personal: se tabell A. Håll också avstånd till film och postsäckar (tabell B).';
     P(tank ? `Klass 7 i tank: håll avstånd till andra människor. ${dist}${veh.cont ? ' Etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet.' : ''}` : `Klass 7, etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet. Håll avstånd till andra människor. ${dist}`, 'ADR-S 7.5.11 CV33 (1.1)' + (tank && !veh.cont ? '' : ', (1.3)'));
   }
@@ -1095,6 +1098,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.15.5', d: '2026-12-27', fix: ['Radioaktivt gods (klass 7): högsta strålning på varje kolli, och högsta förorening på utsidan.', 'Förpackning: slaget ska vara tillåtet för godset. Fasta ämnen som kan smälta på vägen har egna krav.'] },
   { v: '0.15.4', d: '2026-12-26', fix: ['Tank och IBC: hur länge en fylld tank eller behållare får köras när datumet för kontroll har gått ut, och texten i godsdeklarationen.', 'Varning när sprängämne UN 0083 lastas med sprängämnen med ammoniumsalter.', 'Ämnen som inte tål sol och värme, ämnen som måste vara stabiliserade, och fiskmjöl som är för varmt.', 'Ammunition UN 0012, 0014 och 0055 som LQ: kollit ska klara ett prov.', 'Förpackning: stäng den rätt, rätt material, engångsflaskor med gas, smittförande ämnen och märkning av aerosoler.', 'Långa knappar i godsdeklarationen får plats på en liten telefon.'] },
   { v: '0.15.3', d: '2026-12-26', fix: ['Avfall: hur förbrukade aerosoler, gasbehållare, tändare och batterier ska vara förpackade och märkta.', 'Säckar med UN 1361, 2213 och 3077: täckt fordon också när lasten är under 1000 poäng.', 'Säckar med UN 1309 och 1362, och celluloid (UN 2000) på pall: regler för förpackningen.'] },
   { v: '0.15.2', d: '2026-12-26', fix: ['Tydligare text: det du skriver sparas bara i din egen telefon eller dator, inte på webbplatsen. Texten finns nu vid last, mallar, egen lista, godsdeklaration och underskrift.', 'PDF: den skickas inte till webbplatsen. Du väljer själv var den sparas.'] },
