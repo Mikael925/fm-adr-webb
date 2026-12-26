@@ -419,3 +419,12 @@ test('Godsdeklaration: 1–60 varor ryms på sidorna', async () => {
         } } } return out.slice(0, 8).join('\\n'); })()`);
   assert.equal(bad, '');
 });
+
+test('Torris som kylmedel: "SOM KYLMEDEL" på kolli och i handling (ADR-S 5.5.3.4.1, 5.5.3.7.1)', async () => {
+  const run = await app(), txt = () => run('formText()').replace(/\|/g, ' ');
+  assert.equal((req(run, 'CIV', 'FULL', "[['1845','',5],['3373','',5]]").match(/KOLDIOXID, FAST, SOM KYLMEDEL/g) || []).length, 2);
+  assert.match(run('dgMiss(calc()).join()'), /last eller kylmedel/); assert.doesNotMatch(txt(), /SOM KYLMEDEL/);
+  run(`S.items[0].cool = 'kyl'`); assert.match(txt(), /UN 1845, KOLDIOXID, FAST, SOM KYLMEDEL/); assert.doesNotMatch(run('dgMiss(calc()).join()'), /last eller kylmedel/);
+  assert.match(run(`dgForm('en').flat().map(o => o.t || '').join(' ')`), /UN 1845, CARBON DIOXIDE, SOLID, AS COOLANT/);
+  run(`S.items[0].cool = 'last'`); assert.doesNotMatch(txt() + run('dgMiss(calc()).join()'), /SOM KYLMEDEL/);
+});
