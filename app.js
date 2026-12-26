@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.15.1';
+const VERSION = '0.15.2';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1057,6 +1057,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.15.2', d: '2026-12-26', fix: ['Tydligare text: det du skriver sparas bara i din egen telefon eller dator, inte på webbplatsen. Texten finns nu vid last, mallar, egen lista, godsdeklaration, underskrift och PDF.'] },
   { v: '0.15.1', d: '2026-12-26', fix: ['Tömd tank där kontrollen har gått ut: rätt text i godsdeklarationen.', 'Avfall: när ni får uppskatta mängden, och texten i godsdeklarationen.', 'Militär: var ni inte får ställa upp fordon med ammunition över natten.', 'Torris runt kollin: kollina ska ligga kvar när torrisen har försvunnit.'] },
   { v: '0.15.0', d: '2026-12-26', ny: ['Start: läs hur dina uppgifter sparas.', 'Start: knapp som raderar alla dina uppgifter på enheten.'] },
   { v: '0.14.9', d: '2026-12-26', fix: ['Militär: värm fordonet på rätt sätt, och lasta inte heta tältspisar med ammunition.', 'Militär: gasbehållare för kök (UN 2037), plats för uppställning, och kontroll vid fyllning och tömning av tank.', 'Sprängämne, t.ex. UN 0081: handelsnamnet på kollit och i den militära godsdeklarationen.', 'Gods med hög riskpotential: stöldskydd för fordon och last.', 'Hur länge ADR-intyg (5 år) och FM FG 1000 (10 år) gäller.'] },
@@ -1133,14 +1134,17 @@ function apkBox() {
     <div class="para"><b>OBS</b>• Bara för Android 8 eller senare. iPhone: använd webbappen, se Tips.<br>• Testversion. Appen har samma innehåll som webben.<br>• Om installationen stoppas: ta bort en äldre FM-ADR-app först. Då försvinner mallar och listor i den.<br>• Tryck på Uppdatera i appen för att få webbens senaste version. Ibland behövs en ny fil härifrån.</div></div></details>`;
 }
 
+// Visas överallt där användaren skriver något som sparas.
+const lokal = (t, d) => `<div class="muted lokal">🔒 ${t} bara i din egen telefon eller dator. Ingen annan på nätet kan se ${d}.</div>`;
+
 // Så sparas uppgifterna. Ändra texten om appen börjar spara eller skicka något nytt.
 function privBox() {
   return `<details class="grp"><summary>🔒 Så sparas dina uppgifter</summary><div>
-    <div class="para"><b>Bara på din enhet</b>Det du skriver sparas i webbläsaren eller appen på den här enheten. FM-ADR skickar det inte till någon server.</div>
+    <div class="para"><b>Bara du har dem</b>Det du skriver sparas bara i din egen telefon eller dator. Det sparas inte på webbplatsen. Ingen annan på nätet kan se det.<br>• Andra som öppnar webbplatsen ser inte det du har skrivit.<br>• Skriver du i telefonen, syns det inte i datorn.<br>• Andra får uppgifterna bara om du själv skickar dem, t.ex. som PDF.</div>
     <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
     <div class="para"><b>Så länge finns uppgifterna kvar</b>Tills du ändrar eller raderar dem, tömmer webbläsarens data eller tar bort appen. Safari kan radera dem om du inte öppnar sidan på en vecka. Lägg därför till appen på hemskärmen, se Tips.</div>
-    <div class="para"><b>Andra kan se dem</b>Alla som använder samma enhet kan öppna appen och se uppgifterna. Radera dem innan du lämnar ifrån dig enheten.</div>
-    <div class="para"><b>PDF</b>En PDF som du sparar eller delar är en egen fil. Den raderas inte av knappen här.</div>${window.FmAndroid ? `
+    <div class="para"><b>Andra kan se dem på din telefon eller dator</b>Den som lånar din telefon eller dator kan öppna appen och se uppgifterna. Radera dem först, med knappen längst ner.</div>
+    <div class="para"><b>PDF</b>En PDF sparas bara i din telefon eller dator, inte på webbplatsen. Andra får den bara om du själv skickar den. PDF:en är en egen fil. Knappen här raderar den inte, så ta bort den själv.</div>${window.FmAndroid ? `
     <div class="para"><b>Kopior i Android-appen</b>Appen behåller en kopia av varje PDF som du har gjort. Den kan också ha kvar mallar och egen lista från en version före 0.6.0. Knappen här raderar inte kopiorna. Ta bort appen från telefonen för att radera dem.</div>` : ''}
     <div class="para"><b>Cookies och statistik</b>FM-ADR har inga cookies, ingen statistik och ingen reklam.</div>
     <div class="para"><b>GitHub</b>Sidan och nya versioner hämtas från GitHub. GitHub sparar besökarens IP-adress av säkerhetsskäl.${src('GitHub Docs, What is GitHub Pages?')}</div>
@@ -1173,7 +1177,7 @@ function viewRakna() {
   h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
-  h += `<h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>`;
+  h += `<h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>${lokal('Lasten sparas', 'den')}`;
   if (!S.items.length) h += `<div class="card muted">Ingen last. Sök och lägg till artikel nedan.</div>`;
   h += r.gone.map(i => `<div class="card item bad"><div class="row"><div class="grow"><b class="no">${esc(i.name || 'Okänd artikel')}: finns inte längre i tabell A</b><div class="muted">Räknas inte. Ta bort den och lägg till rätt UN-nummer.</div></div><button class="small" data-act="del" data-i="${i.idx}" aria-label="Ta bort">✕</button></div></div>`).join('');
   h += r.items.map(i => {
@@ -1186,7 +1190,7 @@ function viewRakna() {
   }).join('');
   h += `<h2>Lägg till artikel</h2><input type="search" id="addq" aria-label="Sök artikel" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
-  <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st). Filen stannar i telefonen. Den skickas inte till internet.</div>
+  <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st).</div>${lokal('Listan sparas', 'den')}
   <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
   if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
   h += exCard(r);
@@ -1232,7 +1236,7 @@ function viewSummary() {
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${esc(qtyTxt(i))} · ${fmt(ptsOf(i))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
   h += `<h2>Gör på fordonet</h2>` + r.req.map((q, n) => `<div class="card row"><b style="min-width:26px">${n + 1}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`).join('');
-  h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>`;
+  h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>${lokal('PDF:en sparas', 'den')}`;
   if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
   return h;
@@ -1611,16 +1615,16 @@ function dgSheet(lang = S.dgLang || 'sv') {
   S.dgLang = lang;
   const d = store.get('dg', {}), r = calc();
   const inp = (k, ph) => `<input type="text" data-act="dgf" data-k="${k}" placeholder="${ph}" value="${esc(d[k] || '')}">`;
-  sheet(`<h2>Godsdeklaration</h2>${r.stop ? `<div class="card"><b class="no">${esc(r.stop)}</b><div>PDF kan inte sparas än.</div></div>` : ''}${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
+  sheet(`<h2>Godsdeklaration</h2>${lokal('Uppgifterna sparas', 'dem')}${r.stop ? `<div class="card"><b class="no">${esc(r.stop)}</b><div>PDF kan inte sparas än.</div></div>` : ''}${seg('dglang', [['sv', 'Svenska'], ['en', 'English']], lang)}
   ${dgNote()}
   <div class="col">${inp('from', 'Avsändare: namn och adress')}${inp('to', 'Mottagare: namn och adress')}${inp('carrier', 'Transportör / förband (frivilligt)')}${inp('veh', 'Fordon / reg.nr (frivilligt)')}${inp('docnr', '2. Godsdeklarationsnummer (frivilligt)')}${inp('ref', '4. Referensnummer (frivilligt)')}${inp('load', '11. Lastningsplats')}${inp('dest', '12–13. Lossningsplats / bestämmelseort')}${inp('note', '9. Övrig hanteringsinformation (frivilligt)')}</div>
   <h2>Kollin</h2>${docd(r.items).map(i => `<div class="card"><b>UN ${esc(i.e.un)}</b> <span class="muted">${esc(i.name || nameOf(i.e))}</span><div class="row" style="margin-top:6px"><input type="number" inputmode="numeric" style="width:90px" data-act="dgpk" data-i="${i.idx}" placeholder="Antal" value="${i.pk || ''}"><input type="text" class="grow" data-act="dgpkd" data-i="${i.idx}" placeholder="Typ, t.ex. lådor (4G)" value="${esc(i.pkd || '')}"></div>${(o => o ? `<select data-act="dgnm" data-i="${i.idx}" aria-label="Officiellt namn"><option value="">Välj namn…</option>${o.map(n => `<option${n === pickName(i, lang) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : '')(nameOpts(i.e, lang))}${techOf(i.e) || MIXN[i.e.un] ? `<input type="text" data-act="dgtech" data-i="${i.idx}" maxlength="300" placeholder="${MIXN[i.e.un] ? `Tekniskt namn, t.ex. Blandning ${MIXN[i.e.un].split('|').pop()}` : i.e.tn ? 'Tekniskt namn, t.ex. innehåller xylen' : 'Namnet på gasen, t.ex. 1-buten'}" value="${esc(i.tech || '')}">` : ''}${isFw(i.e) ? `<input type="text" data-act="dgfw" data-i="${i.idx}" maxlength="40" placeholder="Fyrverkeribeteckning, t.ex. D/BAM1234" value="${esc(i.fw || '')}">` : ''}${dgFields(i)}${dgTgl(i)}${tempC(i.e) ? `<div class="row"><input type="text" class="grow" data-act="dgtc" data-i="${i.idx}" maxlength="8" placeholder="Kontrolltemp. °C" aria-label="Kontrolltemperatur °C" value="${esc(i.tc || '')}"><input type="text" class="grow" data-act="dgte" data-i="${i.idx}" maxlength="8" placeholder="Nödlägestemp. °C" aria-label="Nödlägestemperatur °C" value="${esc(i.te || '')}"></div>` : ''}${tankMix(r) ? `<input type="text" data-act="dgfack" data-i="${i.idx}" placeholder="Tank eller tankfack, t.ex. fack 1" value="${esc(i.fack || '')}">` : ''}</div>`).join('')}${r.items.filter(i => i.e.un === '1845').map(i => `<div class="card"><b>UN 1845</b> <span class="muted">torris</span><select data-act="dgcool" data-i="${i.idx}" aria-label="Torris: last eller kylmedel">${[['', 'Välj: last eller kylmedel…'], ['last', 'Torrisen är last'], ['kyl', 'Torrisen kyler annat gods (kylmedel)']].map(([v, n]) => `<option value="${v}"${(i.cool || '') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`).join('')}${r.items.filter(i => i.e.un === '3359').map(i => `<div class="card"><b>UN 3359</b><input type="text" data-act="dgtech" data-i="${i.idx}" maxlength="300" placeholder="Datum och tid för gasbehandling, medel och mängd" value="${esc(i.tech || '')}"></div>`).join('')}
-  <h2>Underskrift</h2><div class="muted">Skriv under sist. Om du ändrar lasten eller uppgifterna tas underskriften bort. Avsändare (ruta 22) och förare (ruta 21).</div>
+  <h2>Underskrift</h2><div class="muted">Skriv under sist. Om du ändrar lasten eller uppgifterna tas underskriften bort. Avsändare (ruta 22) och förare (ruta 21).</div>${lokal('Underskriften sparas', 'den')}
   ${inp('signer', 'Den intygandes namn och funktion (ruta 22)')}
   ${['s22', 's21'].map(k => `<div class="row" style="margin-top:8px"><b class="grow">${k === 's22' ? 'Avsändare' : 'Förare'}</b><button class="small" data-act="sigclr" data-k="${k}">Rensa</button></div><canvas id="sig_${k}" width="600" height="200" class="sig"></canvas>`).join('')}
   <h2>Förhandsvisning</h2><div class="muted">Formulär enligt ADR-S 5.4.5 (UN/ECE, används i hela EU).</div><div id="dgprev" class="card" style="padding:6px;background:#fff"></div>
   ${(m => m.length ? `<div class="card bad"><b class="no">Uppgifter saknas</b>${m.map(([t, s]) => `<div>• ${esc(t)}</div>${src(s)}`).join('')}</div>` : '')(dgMiss(r, lang))}
-  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf" ${r.stop ? 'disabled' : ''}>Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
+  ${stepNav(['close', 'Sammanfattning'], null)}<button class="big" data-act="dgpdf" ${r.stop ? 'disabled' : ''}>Ladda ner PDF (${lang === 'en' ? 'English' : 'svenska'})</button>${lokal('PDF:en sparas', 'den')}${src('ADR-S 5.4.1.1.1, 5.4.1.2.1, 5.4.2.2, 5.4.5')}`);
   dgPreview(); sigPad('sig_s22', 's22'); sigPad('sig_s21', 's21');
 }
 
@@ -1658,7 +1662,7 @@ function sheet(html) { $('#sheet-body').innerHTML = html + `<button class="big" 
 function closeSheet() { $('#sheet').hidden = true; }
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
-  sheet(`<h2>Mallar</h2><div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
+  sheet(`<h2>Mallar</h2>${lokal('Mallarna sparas', 'dem')}<div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
   <h2>Sparade (A–Ö)</h2><div class="muted">Tryck på namnet: byt last. Tryck +: lägg till i lasten.</div>${list.map(t => `<div class="row"><button class="hit grow" data-act="tplload" data-n="${esc(t.name)}"><b>${esc(t.name)}</b><br><span class="muted">${t.items.length} artiklar</span></button><button class="small" data-act="tpladd" data-n="${esc(t.name)}" aria-label="Lägg till i lasten">+</button><button class="small" data-act="tpldel" data-n="${esc(t.name)}">✕</button></div>`).join('') || '<div class="muted">Inga mallar.</div>'}`);
 }
 function explainSheet() {
@@ -1734,7 +1738,7 @@ document.addEventListener('click', ev => {
     case 'dghall': if (it.hall === '-') delete it.hall; else it.hall = '-'; save(); dgSheet(); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': sumPdf(); break;
-    case 'wipe': if (confirm('Radera alla dina uppgifter på den här enheten?\n\nLast, mallar, egen lista, godsdeklaration, underskrift och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
+    case 'wipe': if (confirm('Radera alla dina uppgifter i den här telefonen eller datorn?\n\nLast, mallar, egen lista, godsdeklaration, underskrift och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
 });

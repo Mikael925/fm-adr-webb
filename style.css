@@ -68,3 +68,4 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 @media(max-width:345px){nav#tabs button,.stepnav button{padding:0 4px;font-size:15px}nav#tabs button small,.stepnav small{font-size:11px}nav#tabs button.menu{flex-basis:60px}}
 /* Versionen på Start är en knapp som öppnar versionshistoriken */
 button.tb{background:none;min-height:48px}.hist{margin:4px 0 0;padding-left:20px}.hist li{margin:4px 0}
+.lokal{margin:4px 0 8px}
