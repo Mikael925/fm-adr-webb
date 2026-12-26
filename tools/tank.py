@@ -5,7 +5,8 @@ st är enheten i ADR-S 1.1.3.6.3: L = liter (vätska), S = kg netto (fast ämne,
 G = kärlets vattenvolym i liter (komprimerad eller adsorberad gas, kemikalie under tryck). Saknas st får användaren välja kg eller liter.
 ov är S-koden för övervakning (S14–S24, kolumn 19, ADR-S 8.5). sk är S2, S4, S8, S9 och S10 i samma kolumn. tn = 1: tekniskt namn krävs (särbestämmelse 274 eller 318, kolumn 6, ADR-S 3.1.2.8).
 lq = högsta mängd per innerförpackning för begränsad mängd (kolumn 7a, ADR-S 3.4). eq = kod för reducerad mängd (kolumn 7b, ADR-S 3.5.1.2). Saknas fältet är det inte tillåtet.
-v = V1 och V2 (kolumn 16, ADR-S 7.2.4). cv = CV1, CV9, CV10, CV28 och CV36 (kolumn 18, ADR-S 7.5.11). vt = fordon för tank i kolumn 14: FL, AT eller EX/III (ADR-S 7.4.2).
+v = V-koder (V nedan, kolumn 16, ADR-S 7.2.4). cv = CV-koder (CV nedan, kolumn 18, ADR-S 7.5.11). CV3, CV4, CV20, CV33 och CV38 är inte med: de tre första och CV33 följer av klassen, CV38 gäller bara bulk.
+bk = 1: får köras i bulk (BK i kolumn 10 eller VC i kolumn 17, ADR-S 7.3). vt = fordon för tank i kolumn 14: FL, AT eller EX/III (ADR-S 7.4.2).
 sp = särbestämmelser i kolumn 6 om tillstånd från myndighet (SP nedan, ADR-S 3.3). x = bokstaven i särbestämmelse 640X (kolumn 6).
 Kör: python3 tools/tank.py tabell.xlsx data/adr.json   (kräver openpyxl)"""
 import json, re, sys
@@ -53,6 +54,8 @@ def tekn(r):
     return 1 if re.search(r'\b(274|318)\b', str(r[6] or '')) else 0
 
 
+V = (1, 2, 3, 5, 10, 11, 12, 13, 14, 15)
+CV = (1, 2, 9, 10, 11, 12, 13, 14, 15, 21, 22, 23, 24, 25, 26, 27, 28, 29, 34, 35, 36, 37)
 SP = (16, 178, 250, 266, 272, 278, 288, 311, 356, 645)
 
 
@@ -81,7 +84,7 @@ def main(xlsx, path):
         if r[0]:
             adr = re.match(r'(?:[LS]\d+(?:,\d+)?|[LS]G|[PCR](?:x|\d+))[A-Z]{2}', str(r[14] or '').strip()) and not re.search(r'TU(17|40)\b', str(r[15] or ''))
             un = re.match(r'T\d+\b', str(r[12] or '').strip())
-            excel.setdefault(str(r[0]).strip(), []).append((r, (enhet(r), overv(r), tekn(r), tuple(skoder(r)), tuple(sarb(r)), bokstav(r), koder(r[18], 'V', (1, 2)), koder(r[20], 'CV', (1, 9, 10, 28, 36)), str(r[16] or '').strip(), *lqeq(r)), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
+            excel.setdefault(str(r[0]).strip(), []).append((r, (enhet(r), overv(r), tekn(r), tuple(skoder(r)), tuple(sarb(r)), bokstav(r), koder(r[18], 'V', V), koder(r[20], 'CV', CV), str(r[16] or '').strip(), *lqeq(r), 1 if re.search(r'\bBK', str(r[12] or '')) or re.search(r'\bVC', str(r[19] or '')) else 0), ('A' if adr else '') + ('U' if un else '') + ('I' if 'IBC' in str(r[9] or '') else '')))
     doc = json.load(open(path, encoding='utf-8'))
     left = {un: list(v) for un, v in excel.items()}
     for e in doc['rows']:
@@ -95,7 +98,7 @@ def main(xlsx, path):
         e.pop('tk', None)
         if best[2]:
             e['tk'] = best[2]
-        for k, v in zip(('st', 'ov', 'tn', 'sk', 'sp', 'x', 'v', 'cv', 'vt', 'lq', 'eq'), best[1]):
+        for k, v in zip(('st', 'ov', 'tn', 'sk', 'sp', 'x', 'v', 'cv', 'vt', 'lq', 'eq', 'bk'), best[1]):
             e.pop(k, None)
             if v:
                 e[k] = v
