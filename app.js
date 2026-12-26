@@ -1388,8 +1388,8 @@ function doc7(i, en) {
 const isP99 = e => (pi(e, 'P099') || pi(e, 'IBC99')) && vehOf(S.veh).kind !== 'tank';
 const kanBrg = i => isBrg(i.e) && i.e.how !== 'TOM' && vehOf(S.veh).kind !== 'tank';
 const tomTank = i => vehOf(S.veh).kind === 'tank' && i.e.how === 'TOM'; // kontrollen har gått ut: 5.4.1.1.6.4
-// Avfall: får mängden uppskattas (5.4.1.1.3.2)? Nej för 1.1.3.6, klass 4.3 och ämnena i 2.1.3.5.3. Klass 6.1 FG I: beror på giftighet vid inandning, därför en text i kravet.
-const ejUpp = e => ['1', '4.3', '5.2', '7'].includes(e.c) || (e.c === '2' && !['1950', '2037'].includes(e.un)) || (e.c === '6.2' && e.un !== '3291') || (e.c === '3' && e.cl === 'D') || (e.c === '4.1' && /^(D|SR)/.test(e.cl || '')) || (e.c === '4.2' && e.pg === 'I');
+// Avfall: får mängden uppskattas (5.4.1.1.3.2)? Nej för 1.1.3.6, klass 4.3 och ämnena i 2.1.3.5.3. Klass 6.1 FG I giftigt vid inandning: särbestämmelse 354 eller namnet. För andra 6.1 FG I en text i kravet.
+const ejUpp = e => ['1', '4.3', '5.2', '7'].includes(e.c) || (e.c === '2' && !['1950', '2037'].includes(e.un)) || (e.c === '6.2' && e.un !== '3291') || (e.c === '3' && e.cl === 'D') || (e.c === '4.1' && /^(D|SR)/.test(e.cl || '')) || (e.c === '4.2' && (e.pg === 'I' || e.un === '2870')) || (e.c === '6.1' && e.pg === 'I' && ((e.sp || []).includes(354) || /VID INANDNING|inandningsbara/.test(e.sv)));
 const kanUpp = i => !!i.avf && !i.e.how && S.level === 'FULL' && !ejUpp(i.e);
 function docX(i, en) {
   const D = '……………', o = [], p52 = i.e.c === '5.2';
