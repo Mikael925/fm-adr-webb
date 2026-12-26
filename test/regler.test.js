@@ -480,3 +480,11 @@ test('UN 3316: förpackningsgruppen bestämmer kategorin (671)', async () => {
   assert.deepEqual([p('I'), p('II'), p('III'), p('-')], [500, 30, 10, 30]);
   assert.equal(run(`last('CIV','VALUE',[['3316','',10]]).over`), true); assert.match(run('calc().reason'), /välj förpackningsgrupp/);
 });
+test('Maskin över 1000 liter: tunnelkoden räknas med (363 l), rätt ord för gas, skadat batteri (667)', async () => {
+  const run = await app(), w = rows => run(`last('CIV','FULL',${rows}).warn.map(w => w.t).join('|')`);
+  assert.match(w("[['3529','',1,{big:'ja'}],['1203','',9]]"), /hela lasten: B\. Förbjudet att köra i tunnel av kategori B, C, D och E/);
+  assert.match(w("[['3528','',1,{big:'ja'}],['1203','',9]]"), /hela lasten: D\./); assert.match(w("[['3528','',1,{big:'nej'}],['1203','',9]]"), /hela lasten: D\/E/);
+  assert.doesNotMatch(w("[['3528','',1,{big:'ja'}]]"), /hela lasten/);
+  assert.match(w("[['3529','',1,{big:'ja'}]]"), /gasens bränsletank är över 1000 liter \(vattenvolym\)/); assert.doesNotMatch(w("[['3529','',1]]"), /flytande/); assert.match(w("[['3528','',1]]"), /1000 liter flytande bränsle/);
+  assert.match(req(run, 'CIV', 'FULL', "[['3171','',1]]"), /Ta bort batteriet.*667 b, c/);
+});

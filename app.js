@@ -198,8 +198,8 @@ function calc() {
   spec33(items, tankV).forEach(([t, s]) => R(t, s));
   const bat0 = adr.filter(i => BAT[i.e.un] && !i.bat), m363 = items.filter(i => spOf(i.e) === '363'), m1000 = m363.filter(big363);
   if (bat0.length) W(`${unqOf(bat0)}: svara i Räkna om batteriet är skadat eller defekt. Skadade batterier har andra regler. Farligt skadade batterier är transportkategori 0.`, 'ADR-S 3.3 (376, 677)');
-  if (m363.some(i => !i.big)) W(`${unqOf(m363.filter(i => !i.big))}: svara i Räkna om maskinen har över 1000 liter bränsle. Då krävs godsdeklaration.`, 'ADR-S 3.3 (363 l)');
-  if (m1000.length) W(`${unqOf(m1000)}, över 1000 liter bränsle: går färden genom en tunnel med restriktion krävs orange skyltar fram och bak, och tunnelkoden gäller (${[...new Set(m1000.map(i => i.e.tun))].join(', ')}).`, 'ADR-S 3.3 (363 l), 5.3.2, 8.6.4');
+  if (m363.some(i => !i.big)) W(`${unqOf(m363.filter(i => !i.big))}: svara i Räkna om ${over1000(m363.filter(i => !i.big))}. Då krävs godsdeklaration.`, 'ADR-S 3.3 (363 l)');
+  if (m1000.length) W(`${unqOf(m1000)}, ${over1000(m1000)}: går färden genom en tunnel med restriktion krävs orange skyltar fram och bak, och tunnelkoden gäller (${[...new Set(m1000.map(i => i.e.tun))].join(', ')}).`, 'ADR-S 3.3 (363 l), 5.3.2, 8.6.4');
   if (items.some(i => i.e.c === '1') && items.some(i => spOf(i.e))) W(`${unqOf(items.filter(i => spOf(i.e)))} tillsammans med klass 1: särbestämmelsen har inget förbud mot samlastning, men bränsle och batterier ökar risken. Fråga säkerhetsrådgivare.`, 'ADR-S 3.3 (363, 666)');
   const c1 = class1Div(items);
   const placards = level === 'FULL' && !block ? placardsOf(adr, veh.cont || veh.kind === 'tank') : [];
@@ -233,10 +233,10 @@ function calc() {
   if (!DB.tank) warn.unshift({ t: 'Tankdata saknas. Appen kan inte kontrollera tank. Tryck på Uppdatera.', s: 'ADR-S 7.4.1' });
   if (lvlOver && !block) warn.unshift({ t: `Lasten får inte köras som ${name}. ${(tank || noCat.length) && !hasCat0 && points <= 1000 ? 'Välj ADR fullt.' : 'Minska lasten eller välj ADR fullt.'}`, s: src });
   if (tank && level !== 'FULL') W(mil ? 'Tank och fordonsburen tankutrustning (IBC): värdeberäknad mängd gäller inte.' : 'Tank: undantaget 1.1.3.6 gäller bara kollin.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 100' : 'ADR-S 1.1.3.6.2');
-  const tun = level === 'FULL' && !block ? tunnelOf(adr, veh.kind === 'tank') : null;
+  const tun = level === 'FULL' && !block ? tunnelOf(adr.length ? [...adr, ...m1000] : adr, veh.kind === 'tank') : null;
   if (tun) W(tun.ban ? `Tunnelkod för hela lasten: ${tun.code}. Förbjudet att köra i tunnel av kategori ${tun.ban}.${tun.all.length > 1 ? ` Koder i lasten: ${tun.all.join(', ')}. Den strängaste gäller.` : ''}` : 'Ingen tunnelrestriktion för lasten.', 'ADR-S 8.6.3.2, 8.6.4');
   if (level === 'FULL' && adr.some(i => ['2919', '3331'].includes(i.e.un))) W('UN 2919 och 3331: tunnlar kan ha egna restriktioner i den särskilda överenskommelsen.', 'ADR-S 8.6.3.1');
-  return { items, points, level, name, src, reason, req, warn, placards, over, lvlOver, block, split, mix, gone, stop: block ? block.stop : gone.length ? 'En artikel finns inte längre i tabell A. Ta bort den i Räkna.' : items.length && !adr.length && !m1000.length ? friText(items) + (m363.some(i => !i.big) ? ' Godsdeklaration krävs om maskinen har över 1000 liter bränsle. Svara i Räkna.' : items.some(i => SPEC55[i.e.un]) ? ' Formuläret för godsdeklaration används inte. Uppgifterna som ska stå i en handling finns i sammanfattningen.' : ' Godsdeklaration behövs inte.') : noQty.length ? 'Mängd saknas. Skriv mängden i Räkna.' : '', c1, labels: [...new Set(items.filter(i => !spOf(i.e)).flatMap(i => labelsOf(i.e)))] };
+  return { items, points, level, name, src, reason, req, warn, placards, over, lvlOver, block, split, mix, gone, stop: block ? block.stop : gone.length ? 'En artikel finns inte längre i tabell A. Ta bort den i Räkna.' : items.length && !adr.length && !m1000.length ? friText(items) + (m363.some(i => !i.big) ? ` Godsdeklaration krävs om ${over1000(m363.filter(i => !i.big))}. Svara i Räkna.` : items.some(i => SPEC55[i.e.un]) ? ' Formuläret för godsdeklaration används inte. Uppgifterna som ska stå i en handling finns i sammanfattningen.' : ' Godsdeklaration behövs inte.') : noQty.length ? 'Mängd saknas. Skriv mängden i Räkna.' : '', c1, labels: [...new Set(items.filter(i => !spOf(i.e)).flatMap(i => labelsOf(i.e)))] };
 }
 
 // Strängaste tunnelkoden för hela lasten (ADR-S 8.6.3.2, 8.6.4). Första bokstaven: tank, eller över 1000/5000 kg netto explosivt. Andra: övrigt.
@@ -317,6 +317,7 @@ const SPEC55 = { '1845': '5.5.3', '3359': '5.5.2' };
 const SP33 = { '3166': '666', '3171': '666', '3556': '666', '3557': '666', '3558': '666', '3528': '363', '3529': '363', '3530': '363' };
 const spOf = e => SP33[e.un] || '';
 const big363 = i => spOf(i.e) === '363' && i.big === 'ja'; // över 1000 liter bränsle: godsdeklaration (363 l)
+const over1000 = g => { const gas = g.some(i => i.e.un === '3529'), v = g.some(i => i.e.un !== '3529'); return [v && 'maskinen har över 1000 liter flytande bränsle', gas && 'gasens bränsletank är över 1000 liter (vattenvolym)'].filter(Boolean).join(' eller '); };
 const docd = items => items.filter(i => !notAdr(i.e) || big363(i)); // vanliga rader i godsdeklarationen
 // Litium- och natriumjonbatterier: texten på kollin med skadade batterier (särbestämmelse 376).
 const BAT = { '3090': 'LITIUMMETALLBATTERIER', '3091': 'LITIUMMETALLBATTERIER', '3480': 'LITIUMJONBATTERIER', '3481': 'LITIUMJONBATTERIER', '3551': 'NATRIUMJONBATTERIER', '3552': 'NATRIUMJONBATTERIER' };
@@ -331,7 +332,8 @@ function spec33(items, tank) {
   P(m, 'motor eller maskin som last. Stäng ventiler och öppningar. Ställ maskinen så att inget kan läcka ut. Säkra den så att den inte kan röra sig.', 'ADR-S 3.3 (363 h, i)');
   P(mv, `över 60 liter bränsle och kapacitet över 450 liter: etikett ${[...new Set(mv.flatMap(i => labelsOf(i.e)))].join(', ')} på två motstående sidor av maskinen. Kapacitet över 3000 liter: storetiketter i stället.`, 'ADR-S 3.3 (363 j)');
   P(mg, 'bränsletank över 450 liter vattenvolym: etikett 2.1 på två motstående sidor av maskinen. Över 1000 liter: storetiketter i stället.', 'ADR-S 3.3 (363 k)');
-  P(m.filter(big363), 'över 1000 liter bränsle. Godsdeklaration ska vara med. Den ska ha texten "Transport enligt särbestämmelse 363".', 'ADR-S 3.3 (363 l), 5.4.1');
+  P([...v, ...m], 'är ett litium- eller natriumjonbatteri i fordonet eller maskinen skadat så att säkerheten påverkas? Ta bort batteriet och kör det enligt särbestämmelse 376. Går det inte att ta bort säkert, eller att kontrollera, får fordonet eller maskinen bogseras eller köras enligt villkoren här.', 'ADR-S 3.3 (667 b, c)');
+  P(m.filter(big363), over1000(m.filter(big363)) + '. Godsdeklaration ska vara med. Den ska ha texten "Transport enligt särbestämmelse 363".', 'ADR-S 3.3 (363 l), 5.4.1');
   for (const [un, n] of Object.entries(BAT)) {
     const g = items.filter(i => i.e.un === un), mil = S.mode === 'MIL' && !['3551', '3552'].includes(un);
     for (const [k, t] of [['stab', 'skadat eller defekt, men stabilt. Förpackning enligt P908 eller LP904.'], ['farl', 'skadat och farligt (kan falla isär, reagera, brinna eller avge farlig gas). Transportkategori 0. Förpackning enligt P911 eller LP906.']])
@@ -556,7 +558,7 @@ function markBase(r) {
   const m = { v, full, block: null, txt: [], front: null, rear: null, side: [], plc: [], parts: [], ibc: [] };
   const T = (t, s, no) => m.txt.push([t, s, no]);
   if (!r.items.length) return m;
-  if (!act(r.items).length) { m.full = false; const m3 = r.items.some(i => spOf(i.e) === '363'); T(friText(r.items) + (m3 ? ' Inga orange skyltar på fordonet, utom när maskinen har över 1000 liter bränsle och färden går genom en tunnel med restriktion. Stora maskiner kan behöva etiketter eller storetiketter på maskinen. Se listan Gör på fordonet.' : ' Inga orange skyltar och inga storetiketter.'), m3 ? 'ADR-S 3.3 (363 j–l)' : r.items.some(i => spOf(i.e)) ? 'ADR-S 3.3 (666)' : r.items.some(i => i.e.un === '1845') ? 'ADR-S 5.5.3.1.1' : r.items.some(i => i.e.un === '3359') ? 'ADR-S 5.5.2.1.1' : 'ADR-S tabell A'); return m; }
+  if (!act(r.items).length) { m.full = false; const m3 = r.items.some(i => spOf(i.e) === '363'); T(friText(r.items) + (m3 ? ` Inga orange skyltar på fordonet, utom när ${over1000(r.items.filter(i => spOf(i.e) === '363'))} och färden går genom en tunnel med restriktion. Stora maskiner kan behöva etiketter eller storetiketter på maskinen. Se listan Gör på fordonet.` : ' Inga orange skyltar och inga storetiketter.'), m3 ? 'ADR-S 3.3 (363 j–l)' : r.items.some(i => spOf(i.e)) ? 'ADR-S 3.3 (666)' : r.items.some(i => i.e.un === '1845') ? 'ADR-S 5.5.3.1.1' : r.items.some(i => i.e.un === '3359') ? 'ADR-S 5.5.2.1.1' : 'ADR-S tabell A'); return m; }
   if (r.block) { m.block = r.block; m.full = false; T('FÖRBJUDET: ' + r.block.t, r.block.s, true); return m; }
   if (!full) {
     if (r.lvlOver) T(`${r.name} gäller inte för den här lasten. Välj ADR fullt. Då visar appen rätt skyltar och storetiketter.`, r.src, true);
