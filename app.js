@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.14.5';
+const VERSION = '0.14.6';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -316,7 +316,7 @@ function kontrollReq(items, veh, mil) {
   if (opp.length) P(`${unqOf(opp)} i öppna kryokärl (högst 450 liter): gasen ska kunna komma ut. Täta inte öppningen. Håll kärlet upprätt.`, 'ADR-S 4.1.4.1 P203 (öppna kryokärl 2, 7, 8)');
   const slutna = kryo.filter(i => !OPPEN.includes(i.e.un));
   if (slutna.length) P(`${unqOf(slutna)}: får inte vara i öppna kryokärl.`, 'ADR-S 4.1.4.1 P203');
-  const pl = items.filter(i => ['3', '4.1', '4.2', '4.3', '5.1', '5.2', '6.1', '8', '9'].includes(i.e.c) && stOf(i) !== 'A' && !BAT[i.e.un]);
+  const pl = items.filter(i => ['3', '4.1', '4.2', '4.3', '5.1', '5.2', '6.1', '8', '9'].includes(i.e.c) && stOf(i) !== 'A' && !BAT[i.e.un] && !P200X.includes(i.e.un));
   if (pl.length) P('Dunkar och fat av plast, och IBC-behållare av plast: högst 5 år från tillverkningen, om inte en kortare tid gäller. Titta på märkningen.', 'ADR-S 4.1.1.15');
   if (pl.some(i => /I/.test(i.e.tk || ''))) P(`${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: kontrollera datum för senaste kontroll. Är den äldre än 2½ år: fyll inte behållaren.`, m(32, 'ADR-S 4.1.2.2'));
   return out;
@@ -328,15 +328,19 @@ const isBrg = e => !['1', '6.2', '7'].includes(e.c) && !BAT[e.un]; // bärgnings
 // Förpackning, IBC och stapling (pi i adr.json, ADR-S 4.1.1.3, 4.1.4, 7.5.7).
 function packReq(items, veh, mil) {
   const out = [], P = (t, s) => out.push([t, s]), g = (...k) => items.filter(i => k.some(x => pi(i.e, x))), kolli = items.filter(i => veh.kind !== 'ibc' || !inTank(i.e, 'fobu')), sm = (mom, s) => (mil ? `SäkI 13 kap 2 mom ${mom}, ` : '') + s;
-  const typ = kolli.filter(i => ['I', 'II', 'III'].includes(i.e.pg) && !['1', '2', '6.2', '7'].includes(i.e.c) && stOf(i) !== 'A' && i.e.un !== '3509'), fg = f => typ.filter(i => i.e.pg === f);
+  const typ = kolli.filter(i => ['I', 'II', 'III'].includes(i.e.pg) && !['1', '2', '6.2', '7'].includes(i.e.c) && stOf(i) !== 'A' && i.e.un !== '3509' && !P200X.includes(i.e.un)), fg = f => typ.filter(i => i.e.pg === f);
   if (typ.length) P(`Förpackningen ska vara typgodkänd (UN-märkt) för rätt förpackningsgrupp. ${[['I', 'X'], ['II', 'X eller Y'], ['III', 'X, Y eller Z']].filter(([f]) => fg(f).length).map(([f, b]) => `${unqOf(fg(f))} (FG ${f}): märkt ${b}.`).join(' ')} Några ämnen har egna undantag i 4.1.4.`, sm('20, 22', 'ADR-S 4.1.1.3, 6.1.3.1'));
   const t2 = kolli.filter(i => i.e.c === '1' || isSR(i.e)), t1 = t2.filter(i => i.e.c === '1'), sr = t2.filter(i => i.e.c !== '1');
   if (t1.length) P(`${unqOf(t1)}: förpackningen ska vara typgodkänd (UN-märkt) och märkt X eller Y. Undantag: stora, robusta militära föremål som får köras utan förpackning, förpackning som myndigheten har godkänt (P101) och gammalt gods (välj 1990–1996${mil ? ' eller före 1990' : ''} i godsdeklarationen).`, sm('20, 22', 'ADR-S 4.1.1.18, 4.1.5.5, 4.1.5.15, 4.1.5.18, 1.6.1.4' + (mil ? ', 1.6.1.3' : '')));
   if (sr.length) P(`${unqOf(sr)}: förpackningen ska vara typgodkänd (UN-märkt) och märkt X eller Y.${sr.some(i => stOf(i) === 'L') ? ' Vätska: använd inte metallförpackning som klarar vätsketryckprovet för FG I. Fråga tillverkaren.' : ''}`, sm('20, 22', 'ADR-S 4.1.1.18, 4.1.7.1.1'));
-  const vat = kolli.filter(i => stOf(i) === 'L' && !['1', '2', '7'].includes(i.e.c)), pil = kolli.filter(i => vat.includes(i) || isKryo(i.e) || i.e.un === '3363' || (i.e.c === '6.2' && !i.e.st) || (i.e.c === '1' && /VÄTSKA|FLYTANDE|, LÖSNING/i.test(i.e.sv)));
+  const vat = kolli.filter(i => stOf(i) === 'L' && !['1', '2', '7'].includes(i.e.c) && !P200X.includes(i.e.un)), pil = kolli.filter(i => vat.includes(i) || isKryo(i.e) || i.e.un === '3363' || (i.e.c === '6.2' && !i.e.st) || (i.e.c === '1' && /VÄTSKA|FLYTANDE|, LÖSNING/i.test(i.e.sv)));
   if (pil.length) P(`Kollin med riktningspilar: lasta dem med pilarna uppåt. Förpackningar med vätska i innerförpackningar ska ha pilar på två motsatta sidor. Det finns undantag, till exempel för små innerförpackningar.${kolli.length > pil.length ? ' Lasta farliga vätskor under torrt farligt gods om det går.' : ''}`, sm(24, 'ADR-S 7.5.1.5, 5.2.1.10'));
   const fyll = items.filter(i => stOf(i) === 'L' && !['1', '2', '6.2', '7'].includes(i.e.c) && !P200X.includes(i.e.un)), ib = fyll.filter(i => /I/.test(i.e.tk || ''));
   if (fyll.length) P(`Fyller ni vätska: fyll aldrig behållaren helt. Högsta fyllning vid 15 °C beror på när vätskan börjar koka: under 60 °C: 90 %, under 100 °C: 92 %, under 200 °C: 94 %, under 300 °C: 96 %, annars 98 %. Kokpunkten står i säkerhetsdatabladet.${ib.length ? ` ${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: högst 98 % vid 50 °C.` : ''} Några ämnen har egna gränser.`, 'ADR-S 4.1.1.4');
+  // Samemballering. MP-koderna i kolumn 9b finns inte i adr.json.
+  const olika = a => new Set(a.map(i => i.e.un)).size > 1, ej1 = kolli.filter(i => i.e.c !== '1'), k7 = ej1.some(i => i.e.c === '7'), ej7 = ej1.some(i => i.e.c !== '7');
+  if (olika(ej1)) P(`Olika farligt gods i samma kolli: kontrollera reglerna först (tabell A kolumn 9b, MP-koder). Packa aldrig ihop gods som kan reagera farligt med varandra. Några ämnen får aldrig packas med annat gods.${ej7 ? ' Kolli med blandat gods i låda av trä eller papp: högst 100 kg.' : ''}${k7 ? ' Klass 7: packa bara det som behövs för att använda ämnet i kollit.' : ''}`, 'ADR-S 4.1.1.6, 4.1.10' + (k7 ? ', 4.1.9.1.3' : ''));
+  if (t1.length && olika(kolli)) P(`${unqOf(t1)}: packa bara gods med samma UN-nummer i samma kolli. Packa inte ihop klass 1 med andra klasser eller med vanligt gods. Några föremål har undantag, till exempel egna tändsystem och samhanteringsgrupp C, D och E. Kontrollera MP-koden i tabell A kolumn 9b först.`, sm(6, 'ADR-S 4.1.10.4 (MP1, MP2, MP20–MP24)'));
   if (mil && kolli.length) P('Håll farligt gods åtskilt från andra kollin, så att det snabbt kan tas bort vid en olycka. Ställ det så att det är lätt att nå.', 'SäkI 13 kap 2 mom 55');
   if (kolli.length) P(`Stapla bara kollin som är gjorda för det.${mil ? ' Typgodkända kollin: högst 3 m.' : ''}${kolli.some(i => /I/.test(i.e.tk || '')) ? ' IBC-behållare: följ märket för stapling.' : ''} Dra inte spännband så hårt att kollina skadas.${mil ? ' Mjuka kollin, till exempel papplådor och plastdunkar: dra inte band över dem utan skydd som avlastar trycket.' : ''}`, sm(55, 'ADR-S 7.5.7.1, 7.5.7.2' + (kolli.some(i => /I/.test(i.e.tk || '')) ? ', 6.5.2.2.2' : '')));
   const s4 = g('BB4', 'B7'), b8 = g('B8').filter(i => renEj(i.e)), b2 = fyll.filter(i => pi(i.e, 'BB2')), at = ib.filter(i => !(i.e.c === '3' && i.e.pg === 'III') && i.e.rn !== 'ren'), p2 = g('PP81'), a = g('P099'), b = g('IBC99').filter(i => !a.includes(i)), sk = g('PP37'), sk2 = g('PP38', 'P410'), bt = g('P801');
@@ -557,10 +561,13 @@ function howReq(items, adr, veh, mil) {
     P('EQ: inner-, mellan- och ytterförpackning. Märk varje kolli med EQ-märket (minst 100 × 100 mm), med etikettens nummer och avsändarens eller mottagarens namn.', m(66, 'ADR-S 3.5.2, 3.5.4'));
     P('EQ: högst 1000 kollin i varje fordon eller container. Finns en fraktsedel: skriv "FARLIGT GODS I REDUCERADE MÄNGDER" och antalet kollin.', m(66, 'ADR-S 3.5.5, 3.5.6'));
   }
+  if (new Set([...lq, ...eq].map(i => i.e.un)).size > 1) P('LQ och EQ: packa aldrig ihop gods som kan reagera farligt med varandra.', 'ADR-S 4.1.1.6' + (lq.length ? ', 3.4.1 (d)' : '') + (eq.length ? ', 3.5.1.1 (c)' : ''));
   if (tom.length) {
     P(`${unqOf(tom)}, tömd men inte rengjord: samma märkning och etiketter som när den var fylld. Stäng den som en fylld.`, veh.kind === 'tank' ? 'ADR-S 5.1.3.1, 4.3.2.4' : m(30, 'ADR-S 5.1.3.1, 4.1.1.11'));
     const f = tom.filter(i => ['2', '3', '4.1', '5.1', '6.1', '8', '9'].includes(i.e.c));
     if (f.length && veh.kind !== 'tank') P(`${unqOf(f)}, tömd: har ni tagit bort alla faror (till exempel rengjort) gäller inte ADR. Ta då bort raden.`, 'ADR-S 1.1.3.5');
+    const st = tom.filter(i => !['1', '2', '7'].includes(i.e.c) && !(veh.kind === 'ibc' && inTank(i.e, 'fobu')));
+    if (st.length && veh.kind !== 'tank') P(`${unqOf(st)}, stort tömt föremål som inte går att förpacka, till exempel flexibel drivmedelstank eller militär utrustning: kör det oförpackat bara med tillstånd från myndigheten. Ta med en kopia av tillståndet tillsammans med godsdeklarationen.`, 'ADR-S 4.1.3.8');
   }
   return out;
 }
@@ -1012,6 +1019,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.14.6', d: '2026-12-26', fix: ['Olika farligt gods i samma kolli: råd om vad ni får packa ihop. Egen rad för klass 1.', 'Fem ämnen som bara får vara i tryckkärl, t.ex. UN 1051: inga råd om dunkar och fat.', 'Stora tömda föremål utan förpackning: tillstånd från myndigheten.'] },
   { v: '0.14.5', d: '2026-12-26', fix: ['Gasflaskor: stängd och skyddad ventil, och datum för kontroll.', 'Kollin med riktningspilar: pilarna uppåt.', 'Dunkar, fat och IBC-behållare: hur mycket ni får fylla.', 'Klass 1, organiska peroxider och självreaktiva ämnen: förpackning märkt X eller Y.', 'Militär: håll farligt gods åtskilt från andra kollin och lätt att nå.', 'Skadade kollin: bärgningsförpackning, med text i godsdeklarationen.', 'IBC-behållare: gräns för ångtryck gäller fler vätskor.', 'Engelsk godsdeklaration: fordonet står på engelska.'] },
   { v: '0.14.4', d: '2026-12-26', fix: ['FoBu: stopp för ämnen som bara får vara i IBC-behållare på högst 450 liter.', 'FoBu: ämnen med högt ångtryck får inte vara i IBC-behållare i ren form. Appen frågar.', 'Bensin i IBC-behållare: kontrollera ångtrycket.', 'Kollin: rätt märkt förpackning (X, Y, Z), stapling, säckar i täckt fordon och 2 år för plast med starka syror.', 'Förpackning som myndigheten måste godkänna: krav och text i godsdeklarationen.', 'Klass 1, grupp J: fordonets certifikat ska tillåta gruppen.', 'Våta batterier: appen visar när ADR inte gäller.'] },
   { v: '0.14.3', d: '2026-12-26', fix: ['Tank: 14 slags giftiga gaser stoppas om LC50 är under 200 ppm. Appen frågar.', 'Tank: fler krav för varje ämne, t.ex. låst lock, inert gas, ren tank och högsta fyllning.', 'Tank och IBC-behållare: rätt tank för ämnet och datum för nästa kontroll.', 'Kontrollera fordon, handlingar och kollin före lastning. Dunkar och fat av plast: högst 5 år.', 'Militär: regler för klickad eller skadad ammunition.', 'Rätt källa för råd om ammunition, och rättade engelska texter i godsdeklarationen.'] },
