@@ -626,3 +626,47 @@ test('Klass 7 i tank: dosrat och avstånd (CV33 (1.1), (3.3 b), 1.7.6)', async (
     assert.equal(/räkna ihop transportindex/.test(q), v !== 'tank', id); assert.equal(/kolli med TI över 10/.test(q), v === 'truck', id); assert.equal(/bara fordonsbesättningen får ha tillträde/.test(q), v !== 'tank', id);
   }
 });
+// Granskning av v0.14.1: godsdeklarationen (5.4.1.1.19, 5.4.1.2) och skylt för klass 7 (5.3.2.1.4).
+const doc = (run, rows, v = 'truck', m = 'CIV') => run(`last('${m}','FULL',${JSON.stringify(rows)}); S.veh='${v}'; (r => ({ miss: dgMiss(r).map(x => x.join(' [')).join('|'), sv: formText().replace(/\\|/g, ' '), en: dgForm('en').flat().map(o => o.t).filter(Boolean).join(' '), sheet: r.items.map(i => dgFields(i) + dgTgl(i)).join(''), stop: r.stop, mk: marking(r), req: r.req.map(q => q.t).join('|') }))(calc())`);
+test('Godsdeklaration klass 7: alla uppgifter (5.4.1.2.5)', async () => {
+  const run = await app(); let d = doc(run, [['2915', '', 5]]);
+  for (const w of ['radionuklid', 'fysikalisk', 'aktivitet i Bq', 'kategori', 'transportindex', 'komplett last', 'åtgärder']) assert.ok(d.miss.includes(w), w);
+  assert.doesNotMatch(d.miss, /certifikat|A2|CSI/);
+  assert.match(doc(run, [['2978', '', 5]]).miss, /certifikat/); // 5.1.5.2.1 a iv
+  const f = { st: 'S', nuk: 'Ir-192', frm: 'fast metall', akt: '500 GBq', kat7: 'III-GUL', ti: '1,2', kl: 'ja', atg: 'Inga särskilda åtgärder', pk: 1, pkd: 'låda' };
+  d = doc(run, [['2915', '', 5, f]]);
+  assert.doesNotMatch(d.miss, /5\.4\.1\.2\.5/);
+  assert.match(d.sv, /\(E\), Ir-192, fast metall, 500 GBq, III-GUL, TI 1,2, KOMPLETT LAST/); assert.match(d.sv, /ÅTGÄRDER FÖR TRANSPORTÖREN: Inga särskilda åtgärder/);
+  assert.match(d.en, /III-YELLOW, TI 1,2, EXCLUSIVE USE SHIPMENT/);
+  assert.doesNotMatch(doc(run, [['2915', '', 5, { ...f, kat7: 'I-VIT', ti: '' }]]).sv, /TI /);
+  assert.match(doc(run, [['3332', '', 5]]).miss, /certifikat/); assert.match(doc(run, [['3327', '', 5]]).miss, /CSI.*certifikat/); assert.match(doc(run, [['3321', '', 5]], 'tank').miss, /multipel av A2/);
+  for (const un of ['2908', '2910']) assert.doesNotMatch(doc(run, [[un, '', 5]]).miss, /5\.4\.1\.2\.5/, un);
+});
+test('Klass 7 som komplett last: skylt med siffror (5.3.2.1.4, 5.3.2.1.6)', async () => {
+  const run = await app(), k = (rows, v) => { const m = doc(run, rows, v).mk; return [...m.front].join(); };
+  assert.equal(k([['2915', '', 5, { kl: 'ja' }]]), '70,2915'); assert.equal(k([['2915', '', 5, { kl: 'ja' }]], 'hook'), '70,2915');
+  assert.equal(k([['2915', '', 5, { kl: 'nej' }]]), ''); assert.equal(k([['2915', '', 5]]), '');
+  assert.equal(k([['2915', '', 5, { kl: 'ja' }], ['2916', '', 5, { kl: 'ja' }]]), ''); assert.equal(k([['2915', '', 5, { kl: 'ja' }], ['1202', '', 5]]), '');
+});
+test('Godsdeklaration: klass 6.2, gas i tank, UN 3509, P101, självreaktiva ämnen (5.4.1.2)', async () => {
+  const run = await app(), M = (...a) => doc(run, ...a).miss;
+  for (const un of ['2814', '3291']) assert.match(M([[un, '', 5]]), /ansvarig person/, un);
+  assert.doesNotMatch(M([['3373', '', 5]]), /ansvarig person/); assert.match(doc(run, [['2814', '', 5, { ans: 'Test, 010-1' }]]).sv, /ANSVARIG PERSON: Test, 010-1/);
+  assert.match(M([['1977', '', 5]], 'tankc'), /hålltiden/); assert.doesNotMatch(M([['1977', '', 5]], 'tank'), /hålltiden/); assert.doesNotMatch(M([['1977', '', 5]]), /hålltiden/);
+  assert.match(doc(run, [['1977', '', 5, { hall: '24/01/2027' }]], 'tankc').sv, /Hålltiden upphör: 24\/01\/2027/); assert.doesNotMatch(doc(run, [['1977', '', 5, { hall: '-' }]], 'tankc').sv + M([['1977', '', 5, { hall: '-' }]], 'tankc'), /ålltiden/);
+  assert.match(M([['3161', '', 5]], 'tank'), /sammansättningen/); assert.doesNotMatch(M([['3161', '', 5]]), /sammansättningen/); assert.doesNotMatch(M([['1978', '', 5]], 'tank'), /sammansättningen/);
+  assert.match(M([['1965', '', 5]], 'tank'), /sammansättningen/); assert.doesNotMatch(M([['1965', '', 5, { tech: 'Blandning A0' }]], 'tank'), /sammansättningen/); 
+  // I tank gäller bara de tillåtna namnen (581, 582, 583). "Propan" och "butan" är bara komplement (583, fotnot a).
+  for (const [un, tech, ok] of [['1965', 'Propan', 0], ['1965', 'Butan', 0], ['1965', 'Blandning C, propan', 1], ['1965', 'blandning a01', 1], ['1965', 'mixture B2', 1], ['1965', 'Blandning F1', 0], ['1965', 'Blandning A3', 0], ['1965', 'Blandning av propan', 0], ['1965', 'C', 0], ['1078', 'R 134a i form a', 0], ['1078', 'Blandning F2', 1], ['1078', 'Blandning C', 0], ['1078', 'blandning', 0]])
+    (ok ? assert.doesNotMatch : assert.match)(M([[un, '', 5, { tech }]], 'tank'), /sammansättningen/, `${un} ${tech}`);
+  assert.match(M([['1060', '', 5]], 'tank'), /sammansättningen/);
+  assert.doesNotMatch(M([['1060', '', 5, { tech: 'Blandning P1' }]], 'tank'), /sammansättningen/); assert.match(doc(run, [['1060', '', 5, { tech: 'Blandning P1' }]], 'tank').sv, /\(Blandning P1\)/);
+  assert.match(M([['1012', '', 5]]), /namnet på gasen/); assert.match(doc(run, [['1012', '', 5, { tech: '1-buten' }]]).sv, /BUTEN \(1-buten\)/);
+  let d = doc(run, [['3509', '', 0]]); assert.equal(d.stop, ''); assert.match(d.miss, /klasserna för resterna/);
+  assert.match(doc(run, [['3509', '', 0, { rest: '6.1 och 3, 4.1' }]]).sv, /\(MED RESTER AV 3, 4\.1, 6\.1\), 9/);
+  d = doc(run, [['0081', '', 5, { p101: 1, p101l: 'S' }]]); assert.match(d.sv, /FÖRPACKNINGEN ÄR GODKÄND AV BEHÖRIG MYNDIGHET I S/); assert.match(d.req, /P101: en kopia/); assert.doesNotMatch(doc(run, [['0081', '', 5]]).sv, /P101|FÖRPACKNINGEN ÄR/);
+  d = doc(run, [['3101', '', 5, { el1: 1, gk: 1, prv: 1 }]]); assert.match(d.sv, /ETIKETT ENLIGT FÖRLAGA NR 1 KRÄVS EJ, TRANSPORT ENLIGT 2\.2\.52\.1\.8, TRANSPORT ENLIGT 2\.2\.52\.1\.9/); assert.match(d.req, /kopia av myndighetens/);
+  assert.match(doc(run, [['3225', '', 5, { gk: 1 }]]).sv, /2\.2\.41\.1\.13/); assert.doesNotMatch(doc(run, [['3105', '', 5]]).sheet, /etikett 1/); assert.doesNotMatch(doc(run, [['3532', '', 5]]).sheet, /Prov/);
+  assert.match(doc(run, [['1978', '', 5, { k41: 1 }]]).sv, /TRANSPORT ENLIGT 4\.1\.6\.10/);
+  assert.equal(run(`last('CIV','FULL',[['2915','',5]]); const k1 = sigKey(); S.items[0].nuk = 'X'; k1 !== sigKey()`), true);
+});
