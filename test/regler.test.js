@@ -709,8 +709,28 @@ test('Förpackning och IBC: 450 liter, ren form, ångtryck, P099, säckar, stapl
   assert.match(q([['1790', '', 5]]) + JSON.parse(run(`JSON.stringify(DB.rows.filter(e => e.un === '1790').map(e => e.id))`)).map(i => J(i, 'truck').req).join(), /högst 2 år gamla/);
   assert.match(q([['3257', '', 5]]), /P?bara förpackning som myndigheten har godkänt/); assert.match(doc(run, [['3257', '', 5, { p99: 1 }]]).sv, /FÖRPACKNINGEN ÄR GODKÄND AV BEHÖRIG MYNDIGHET/); assert.doesNotMatch(doc(run, [['3257', '', 5, { p99: 1 }]], 'tank').sv, /FÖRPACKNINGEN ÄR/); assert.match(doc(run, [['3257', '', 5, { p99: 1 }]]).en, /PACKAGING APPROVED BY THE COMPETENT AUTHORITY/);
   assert.match(q([['2590', '', 5]]), /i säckar: täckt fordon, eller säckarna/); assert.match(q([['2590', '', 5]], 'hook'), /i säckar: sluten container/); assert.match(q([['1339', '', 5]]), /i säckar: bara täckt fordon/); assert.doesNotMatch(q([['1326', '', 5]]), /i säckar: bara/);
-  assert.match(q([['1203', '', 5], ['1202', '', 5]]), /UN 1203 \(FG II\): märkt X eller Y\. UN 1202 \(FG III\): märkt X, Y eller Z/); assert.doesNotMatch(q([['0081', '', 5], ['1965', '', 5]]), /typgodkänd/);
+  assert.match(q([['1203', '', 5], ['1202', '', 5]]), /UN 1203 \(FG II\): märkt X eller Y\. UN 1202 \(FG III\): märkt X, Y eller Z/); assert.doesNotMatch(q([['1965', '', 5]]), /typgodkänd/);
   assert.match(q([['1202', '', 5]], 'truck', 'MIL'), /högst 3 m.*Mjuka kollin/); assert.doesNotMatch(q([['1202', '', 5]], 'tank'), /Stapla|typgodkänd/);
   assert.match(q([['0247', '', 5]]), /grupp J är tillåten/); assert.doesNotMatch(q([['0081', '', 5]]), /grupp J/);
   for (const un of ['2794', '2795', '2800', '3028']) { const i = run(`DB.rows.find(e => e.un === '${un}').id`); assert.match(J(i, 'truck').warn, /ADR gäller inte om batterierna är hela/, un); assert.match(J(i, 'truck').req, /batteribehållare/, un); }
+});
+test('Gasflaskor, riktningspilar, fyllnadsgrad, klass 1 och bärgningsförpackning (4.1.1, 4.1.5–4.1.7, 7.5.1.5)', async () => {
+  const run = await app(), q = (rows, v, m) => doc(run, rows, v, m).req;
+  for (const un of ['1978', '1965', '3500', '3510', '1052', '1051', '2495']) assert.match(q([[un, '', 5]]), /ventilerna ska vara stängda under hela transporten.*märkningen på kärlet/, un);
+  for (const un of ['1950', '2037', '1057', '3164', '1202']) assert.doesNotMatch(q([[un, '', 5]]), /ventilerna ska vara|kryokärl/, un);
+  assert.doesNotMatch(q([['1978', '', 5]], 'tank'), /gasflaskor och andra tryckkärl|bärgning/);
+  assert.match(q([['1977', '', 5]]), /slutna kryokärl.*öppna kryokärl \(högst 450 liter\)/); assert.match(q([['1073', '', 5]]), /UN 1073: får inte vara i öppna kryokärl/);
+  assert.match(q([['1202', '', 5], ['1381', '', 5]]), /pilarna uppåt.*under torrt farligt gods/); assert.doesNotMatch(q([['1202', '', 5]]), /under torrt/); assert.match(q([['1977', '', 5]]), /pilarna uppåt/);
+  for (const [un, v] of [['1965', 'truck'], ['0081', 'truck'], ['1381', 'truck'], ['0173', 'truck'], ['1202', 'tank'], ['1202', 'fobu']]) assert.doesNotMatch(q([[un, '', 5]], v), /pilarna uppåt/, un);
+  assert.match(q([['1202', '', 5]]), /under 60 °C: 90 %, under 100 °C: 92 %, under 200 °C: 94 %, under 300 °C: 96 %, annars 98 %/); assert.match(q([['1202', '', 5]], 'fobu'), /FoBu och andra IBC-behållare: högst 98 % vid 50 °C/); for (const un of ['1978', '0081', '1381', '1052']) assert.doesNotMatch(q([[un, '', 5]]), /Fyller ni/, un);
+  assert.match(q([['0081', '', 5]]), /UN 0081: förpackningen ska vara typgodkänd.*X eller Y.*\(välj 1990–1996 i/); assert.match(q([['0081', '', 5]], 'truck', 'MIL'), /1990–1996 eller före 1990/);
+  assert.match(q([['3103', '', 5]]), /UN 3103: förpackningen ska.*metallförpackning/); assert.match(q([['3104', '', 5]]), /UN 3104: förpackningen ska/); assert.doesNotMatch(q([['3104', '', 5]]), /metallförpackning/);
+  assert.match(q([['1202', '', 5]], 'truck', 'MIL'), /åtskilt från andra kollin/); assert.doesNotMatch(q([['1202', '', 5]]), /åtskilt från andra kollin/); assert.doesNotMatch(q([['1202', '', 5]], 'tank', 'MIL'), /åtskilt från andra kollin/);
+  assert.match(q([['1230', '', 5]], 'truck'), /UN 1230 i IBC-behållare: bara om ångtrycket/);
+  let d = doc(run, [['1202', '', 5, { brg: 1, pk: 1 }]]); assert.match(d.sv, /1 kolli, UN 1202.*BÄRGNINGSFÖRPACKNING/); assert.match(d.en, /1 package, UN 1202.*SALVAGE PACKAGING/); assert.match(d.en, /Truck/); assert.doesNotMatch(d.en, /Lastbil/);
+  d = doc(run, [['1978', '', 5, { brg: 1, pk: 2 }]]); assert.match(d.sv, /2 kollin.*BÄRGNINGSTRYCKKÄRL/); assert.match(d.en, /2 packages.*SALVAGE PRESSURE RECEPTACLE/);
+  assert.doesNotMatch(doc(run, [['1202', '', 5, { brg: 1 }]], 'tank').sv, /BÄRGNING/); assert.match(doc(run, [['3500', '', 5, { k41: 1 }]]).sv, /4\.1\.6\.10/);
+  assert.match(q([['1614', '', 5]]), /UN 1614: bara förpackning som myndigheten har godkänt \(eller förpackning/);
+  assert.equal(run(`last('CIV','FULL',[['1202','',5]]); const k9 = sigKey(); S.items[0].brg = 1; k9 !== sigKey()`), true);
+  assert.deepEqual(JSON.parse(run(`JSON.stringify(VEH.map(v => v[0]).filter(v => !VEH_EN[v]))`)), []);
 });
