@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.14.2';
+const VERSION = '0.14.3';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -196,6 +196,9 @@ function calc() {
     const ex = adr.some(i => i.e.c === '1');
     R(mil ? 'Rök inte och använd inte öppen eld närmare än 15 m från fordonet. Gäller också e-cigaretter.' : ex ? 'Rök inte och använd inte öppen eld i eller nära fordonet. Gäller också e-cigaretter.' : 'Rök inte i eller nära fordonet vid lastning, lossning och annan hantering. Gäller också e-cigaretter.', (mil ? 'SäkI 13 kap 2 mom 56, ' : '') + 'ADR-S 8.3.5' + (ex ? ', 8.5 S1(3), 7.5.11 CV2(2)' : ''));
     specialS(adr, level, tankV, mil).forEach(([t, s]) => R(t, s));
+    if (level !== 'SPECIAL' && !exc) kontrollReq(adr, veh, mil).forEach(([t, s]) => R(t, s));
+    if (tankV) tuReq(adr, veh).forEach(([t, s]) => R(t, s));
+    if (mil && adr.some(i => i.e.c === '1')) R(KLICK, 'SäkI 13 kap 1 mom 35');
     loadReq(adr, level, veh, mil, exc, exCheck({ items })).forEach(([t, s]) => R(t, s));
   }
   if (level !== 'SPECIAL') {
@@ -251,7 +254,7 @@ function calc() {
   if (items.some(i => i.e.c === '1' && !i.e.cl)) W('Klass saknas för UN 0190. Samlastning och storetiketter kontrolleras inte. Kontrollera klassen.', 'ADR-S 2.2.1');
   items.filter(i => i.acl).forEach(i => W(`${i.name}: listan anger ${i.acl}, men du valde ${i.e.cl || 'klass ' + i.e.c} (UN ${i.e.un}). Kontrollera märkningen på kollit.`, 'ADR-S tabell A'));
   if (noQty.length) warn.unshift({ t: `Mängd saknas för ${unqOf(noQty)}.`, s: 'ADR-S 1.1.3.6.3, 5.4.1.1.1' });
-  if (block && block.k !== 'mix') warn.unshift({ t: 'FÖRBJUDET: ' + block.t, s: block.s });
+  if (block && block.k !== 'mix') warn.unshift({ t: (block.ask ? 'STOPP: ' : 'FÖRBJUDET: ') + block.t, s: block.s });
   if (!DB.tank) warn.unshift({ t: 'Tankdata saknas. Appen kan inte kontrollera tank. Tryck på Uppdatera.', s: 'ADR-S 7.4.1' });
   if (lvlOver && !block) warn.unshift({ t: `Lasten får inte köras som ${name}. ${(tank || noCat.length) && !hasCat0 && points <= 1000 ? 'Välj ADR fullt.' : 'Minska lasten eller välj ADR fullt.'}`, s: src });
   if (tank && level !== 'FULL') W(mil ? 'Tank och fordonsburen tankutrustning (IBC): värdeberäknad mängd gäller inte.' : 'Tank: undantaget 1.1.3.6 gäller bara kollin.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 100' : 'ADR-S 1.1.3.6.2');
@@ -284,6 +287,69 @@ function specialS(items, level, tank, mil) {
   if (s9.length) out.push([`${unqOf(s9)}: stanna så långt möjligt inte för service nära bebodda eller besökta platser. Längre stopp där kräver medgivande från behörig myndighet.`, 'ADR-S 8.5 S9']);
   if (q8 > 2000 || (g(8).some(i => stOf(i) !== 'S') && q8 * 3 > 2000)) out.push([`${unqOf(g(8))} över 2000 kg: stanna så långt möjligt inte för service nära bebodda eller besökta platser. Längre stopp där kräver medgivande från behörig myndighet.${q8 > 2000 ? '' : ' Kontrollera vikten, för appen har mängden i liter.'}`, 'ADR-S 8.5 S8']);
   if (g(10).length) out.push([`${unqOf(g(10))}: april till oktober, skydda kollina mot solen när fordonet står uppställt.`, 'ADR-S 8.5 S10']);
+  return out;
+}
+const KLICK = 'Klickad eller skadad ammunition: lasta den inte som vanlig ammunition. Den får bara köras från skjutplatsen till närmaste lämpliga plats för förvaring eller destruktion, och bara om allt är gjort så att det är helt säkert. Utanför övnings- eller skjutfält: tillstånd av HKV i samråd med MSB (nu MCF). Finkalibrig: enligt MSB:s tillstånd. OXA: rör den inte. Reglerna finns i H Am- och minröj.';
+// Kontroll före lastning: handlingar, fordon, tank, IBC och kollin.
+function kontrollReq(items, veh, mil) {
+  const out = [], P = (t, s) => out.push([t, s]), m = (mom, s) => (mil ? `SäkI 13 kap 1 mom ${mom}, ` : '') + s, full = items.some(i => i.e.how !== 'TOM');
+  P(`Före lastning: kontrollera handlingarna, fordonet${veh.cont ? ', containern' : ''} och utrustningen. ${veh.kind === 'tank' ? 'Titta efter skador och läckage.' : `Titta på ${veh.cont ? 'containern' : 'fordonet'} både invändigt och utvändigt: inga skador och inga rester som kan reagera med lasten.`} Är något fel: lasta inte.`, 'ADR-S 7.5.1.2, 1.4.2.2.1');
+  if (veh.kind === 'tank') {
+    if (full) {
+      P('Kontrollera att tanken är godkänd för ämnet. Se tankens skylt och handlingar. Appen vet bara om ämnet får vara i tank.', 'ADR-S 4.3.2.1.5' + (veh.cont ? ', 4.2.5.1.1' : ''));
+      P(`Kontrollera datum för nästa kontroll på tankens skylt. Har datumet gått ut: fyll inte tanken. Längsta tid mellan kontroller: ${veh.cont ? '5 år, och täthet 2½ år' : '6 år, och täthet 3 år'}.`, m(33, `ADR-S 4.3.2.3.7, 6.8.2.4.2, 6.8.2.4.3${veh.cont ? ', 6.7.2.19' : ''}`));
+      P('Efter fyllning: kontrollera att alla ventiler och lock är stängda, att inget läcker och att inget ämne finns på utsidan.', 'ADR-S 4.3.2.3.3, 4.3.2.3.5');
+    } else P('Har datum för tankens kontroll gått ut? Tömd, ej rengjord tank får då bara köras till kontroll.', 'ADR-S 4.3.2.3.7, 4.3.2.4.4');
+    return out;
+  }
+  P('Kontrollera att kollina är hela, rena och täta. Lasta inte kollin som är skadade eller läcker.', 'ADR-S 1.4.2.2.1 c' + (items.some(i => !['2', '6.2', '7'].includes(i.e.c)) ? ', 4.1.1.9' : ''));
+  const pl = items.filter(i => ['3', '4.1', '4.2', '4.3', '5.1', '5.2', '6.1', '8', '9'].includes(i.e.c) && stOf(i) !== 'A' && !BAT[i.e.un]);
+  if (pl.length) P('Dunkar och fat av plast, och IBC-behållare av plast: högst 5 år från tillverkningen. Titta på märkningen.', 'ADR-S 4.1.1.15');
+  if (pl.some(i => /I/.test(i.e.tk || ''))) P(`${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: kontrollera datum för senaste kontroll. Är den äldre än 2½ år: fyll inte behållaren.`, m(32, 'ADR-S 4.1.2.2'));
+  return out;
+}
+// TU-koder för tank (tu i adr.json, tabell A kolumn 13, ADR-S 4.3.5). [kod, text för fylld tank, text för tömd tank]. TU6: se vehBlock.
+const TU = [
+  [1, 'Vänta med transporten tills ämnet har stelnat helt och är täckt med inert gas.', 'Fyll den tömda tanken med inert gas.'],
+  [2, 'Täck ämnet med inert gas.', 'Fyll den tömda tanken med inert gas.'],
+  [3, 'Håll tankens insida och allt som kommer i kontakt med ämnet rent. Använd inte smörjmedel som kan reagera med ämnet i pumpar och ventiler.'],
+  [4, 'Täck ämnet med inert gas med minst 0,5 bar övertryck under hela transporten.', 'Fyll den tömda tanken med inert gas med minst 0,5 bar övertryck.'],
+  [7, 'Använd bara tätningar och underhållsmaterial som tål ämnet.'],
+  [8, 'Använd inte tank av aluminium, om den inte bara används för det här ämnet och acetaldehyden är fri från syra.'],
+  [11, 'Högst 60 °C vid fyllning. Upp till 80 °C bara om ni hindrar glöd, trycksätter tanken efter fyllning, kontrollerar att den är tät och att trycket inte sjunker under transporten. Kontrollera trycket före tömning. Finns inget övertryck: fyll på inert gas först.'],
+  [12, 'Ska tanken användas för något annat ämne: rengör tank och utrustning noggrant före och efter.', 'Ska tanken användas för något annat ämne: rengör tank och utrustning noggrant.'],
+  [13, 'Tanken ska vara ren när den fylls. Töm ventiler och yttre rör efter fyllning och tömning.', 'Töm ventiler och yttre rör efter tömning.'],
+  [14, 'Skyddslocket över ventilerna ska vara låst under transporten.', 'Skyddslocket över ventilerna ska vara låst under transporten.'],
+  [15, 'Använd inte tanken för livsmedel, konsumtionsvaror eller djurfoder.', 'Använd inte tanken för livsmedel, konsumtionsvaror eller djurfoder.'],
+  [16, '', 'Fyll den tömda tanken med kväve, med vatten och kväve, eller med vatten till 96–98 %. Kväve: trycket får aldrig bli lägre än lufttrycket, och tanken ska vara gastät. Bara vatten: tillsätt frostskydd vid kyla.'],
+  [18, 'Fyll inte för mycket. Vätskan får ta högst 95 % av tanken vid den temperatur där säkerhetsventilen öppnar.'],
+  [19, 'Fyll högst 98 % vid den temperatur och det tryck som gäller vid fyllningen.'],
+  [21, 'Skydda ämnet med kväve (fyll högst 96 %), med vatten och kväve (högst 98 %) eller med minst 12 cm vatten (högst 98 %). Räkna med 60 °C och ta med vattnet. Kväve: trycket får aldrig bli lägre än lufttrycket, och tanken ska vara gastät. Vatten: tillsätt frostskydd vid kyla.'],
+  [22, 'Fyll högst 90 %. Vätska: minst 5 % ska vara tomt vid 50 °C.'],
+  [23, 'Fyll högst 0,93 kg per liter tank, eller högst 85 % om ni mäter volym.'],
+  [24, 'Fyll högst 0,95 kg per liter tank, eller högst 85 % om ni mäter volym.'],
+  [25, 'Fyll högst 1,14 kg per liter tank, eller högst 85 % om ni mäter volym.'],
+  [26, 'Fyll högst 85 %.'],
+  [27, 'Fyll högst 98 %.'],
+  [28, 'Fyll högst 95 % vid 15 °C.'],
+  [29, 'Fyll högst 97 %. Temperaturen efter fyllning får vara högst 140 °C.'],
+  [30, 'Fyll enligt provningsrapporten för tankens typgodkännande, men högst 90 %.'],
+  [31, 'Fyll högst 1 kg per liter tank.'],
+  [32, 'Fyll högst 88 %.'],
+  [33, 'Fyll minst 88 % och högst 92 %, eller 2,86 kg per liter tank.'],
+  [34, 'Fyll högst 0,84 kg per liter tank.'],
+  [35, '', 'Har ni tagit bort alla faror gäller inte ADR för den tömda tanken. Ta då bort raden.'],
+  [36, 'Fyll högst 93 % vid 15 °C.'],
+  [37, 'Tank får bara användas om smittämnet inte är en allvarlig fara och det finns effektiv behandling och förebyggande åtgärder. Fråga avsändaren.'],
+  [39, 'En metod som myndigheten har godkänt ska visa att ämnet får köras i tank. Låt inte ämnet stå så länge i tanken att det klumpar sig.'],
+  [41, 'Myndigheten i varje land på vägen ska få bevis för att ämnet får köras i tank. Låt inte ämnet stå så länge i tanken att det klumpar sig.'],
+  [42, 'Tank av aluminium: bara om ämnets pH är 5,0–8,0.'],
+];
+function tuReq(items, veh) {
+  const out = [], T = i => i.e.how === 'TOM', has = (i, n) => (i.e.tu || []).includes(n);
+  TU.forEach(([n, f, t]) => [[f, items.filter(i => has(i, n) && !T(i))], [t, items.filter(i => has(i, n) && T(i))]].forEach(([x, g], k) => { if (x && g.length) out.push([`${unqOf(g)}${k ? ', tömd tank' : ''}: ${x}${!k && (n === 1 || n === 2 || n === 4) ? ` Efter tömning: ${t[0].toLowerCase() + t.slice(1)}` : ''}`, `ADR-S 4.3.5 TU${n}`]); }));
+  const u = veh.cont ? items.filter(i => (i.e.tu || []).length && /U/.test(i.e.tk || '')) : [];
+  if (u.length) out.push([`${unqOf(u)}: är containern en UN-tank? Då gäller TP-koderna i stället för kraven med TU-kod. Appen visar inte TP-koderna.`, 'ADR-S 4.2.5.3, tabell A kolumn 11']);
   return out;
 }
 // Lastning, passagerare och certifikat (v, cv och vt i adr.json: V-koder, CV-koder och fordon för tank).
@@ -517,6 +583,7 @@ const friText = items => [...Object.keys(SPEC55).filter(un => items.some(i => i.
 // tk i adr.json: A = tankkod (kolumn 12), U = UN-tank (kolumn 10), I = IBC (kolumn 8).
 const inTank = (e, v) => v === 'tank' ? /A/.test(e.tk || '') : v === 'tankc' ? /[AU]/.test(e.tk || '') : v === 'fobu' ? e.c === '3' && /I/.test(e.tk || '') : true;
 // Varor som gör att fordonsvalet är förbjudet. FoBu: resten av lasten kan vara kollin, därför räcker en vara som får vara i IBC.
+const tu6 = e => (e.tu || []).includes(6); // giftig gas: inte i tank om LC50 är under 200 ppm
 function tankBad(items, v) {
   const k = vehOf(v).kind; if (!DB.tank || !['tank', 'ibc'].includes(k)) return [];
   const g = items.filter(i => (!notAdr(i.e) || spOf(i.e)) && !forbidden(i.e)), bad = g.filter(i => !inTank(i.e, v));
@@ -536,6 +603,9 @@ function vehBlock(items, v, mix) {
   if (tb.length) return v === 'fobu'
     ? { k: 'tank', t: `${unqOf(tb)} får inte lastas i FoBu. FoBu är IBC-behållare för brandfarlig vätska (klass 3). Välj ett annat fordon.`, s: (S.mode === 'MIL' ? 'SäkI 13 sid 126, ' : '') + 'ADR-S tabell A kolumn 8, 4.1.4.2', stop: `${unqOf(tb)} får inte lastas i FoBu. Välj ett annat fordon.` }
     : { k: 'tank', t: `${unqOf(tb)} får inte lastas i ${v === 'tank' ? 'tankbil' : 'tankcontainer'}. Lasta det som kollin i godkända förpackningar på ett annat fordon. Appen räknar all last som last i tanken.${tb.some(i => ['1001', '1067', '1076', '1081'].includes(i.e.un)) ? ' Undantag: batterifordon och MEG-container (TU17, TU40).' : ''}`, s: v === 'tank' ? 'ADR-S 7.4.1, 4.3.2.1.1, tabell A kolumn 12' : 'ADR-S 7.4.1, 4.2.5.1.1, 4.3.2.1.1, tabell A kolumn 10 och 12', stop: `${unqOf(tb)} får inte lastas i ${v === 'tank' ? 'tankbil' : 'tankcontainer'}. Välj ett annat fordon.` };
+  const lc = vehOf(v).kind === 'tank' ? items.filter(i => tu6(i.e) && i.lc !== 'ok') : [], lag = lc.filter(i => i.lc === 'lag');
+  if (lag.length) return { k: 'lc', t: `${unqOf(lag)} har LC50 under 200 ppm och får inte lastas i tank. Välj ett annat fordon.`, s: 'ADR-S 4.3.5 TU6', stop: `${unqOf(lag)} får inte lastas i tank när LC50 är under 200 ppm. Välj ett annat fordon.` };
+  if (lc.length) return { k: 'lc', ask: 1, t: `${unqOf(lc)} får bara lastas i tank om LC50 är minst 200 ppm. Svara på frågan om LC50 i Räkna. Värdet står i säkerhetsdatabladet.`, s: 'ADR-S 4.3.5 TU6', stop: `${unqOf(lc)} i tank: svara på frågan om LC50 i Räkna.` };
   const x = exCheck({ items });
   if (x && x.over) return { k: 'ex', t: `${fmt(x.kg)} kg explosivämne (${x.key}) är mer än EX/III får lasta (${fmt(x.iii)} kg). Dela lasten på flera transporter.`, s: 'ADR-S 7.5.5.2.1' + (S.mode === 'MIL' ? ', SäkI 13 kap 2 mom 92' : ''), stop: 'För mycket explosivämne för en transportenhet. Dela lasten.' };
   const px = perox(items);
@@ -673,7 +743,7 @@ const VEH = [['van', 'Skåpbil', 'pkg'], ['truck', 'Lastbil', 'pkg'], ['trailer'
 const vehOf = v => { const x = VEH.find(y => y[0] === v) || VEH[1]; return { v: x[0], t: x[1], kind: x[2], cont: !!x[3] }; };
 const isTank = v => vehOf(v).kind !== 'pkg';
 // Röd knapp = lasten får inte köras på det fordonet.
-const vehButtons = (r, list) => `<div class="seg wrap">${list.map(([v, t]) => { const b = r.items.length && vehBlock(r.items, v, r.mix); return `<button data-act="veh" data-v="${v}" class="${v === S.veh ? 'on' : ''}${b ? ' forb' : ''}">${t}${b ? '<small>⛔ Förbjudet</small>' : ''}</button>`; }).join('')}</div>`;
+const vehButtons = (r, list) => `<div class="seg wrap">${list.map(([v, t]) => { const b = r.items.length && vehBlock(r.items, v, r.mix); return `<button data-act="veh" data-v="${v}" class="${v === S.veh ? 'on' : ''}${b ? ' forb' : ''}">${t}${b ? `<small>⛔ ${b.ask ? 'Svara om LC50' : 'Förbjudet'}</small>` : ''}</button>`; }).join('')}</div>`;
 // Storetiketter. all = container eller tank: alla etiketter (5.3.1.2, 5.3.1.4). Annars bara klass 1 och 7 (5.3.1.5), med sekundärfaror.
 // 9A blir 9 (5.3.1.1.4). 7A, 7B, 7C blir 7D (5.3.1.1.3). 7E är ingen storetikett.
 function placardsOf(items, all) {
@@ -858,11 +928,12 @@ const NOD = [
   ['🆘', 'Larma 112', [
     ['Ring 112', 'Säg: var du är, vad som har hänt, UN-nummer och farlighetsnummer (orange skylt eller etikett), antal skadade.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
     ['Ha papper klara', 'Ha transportdokument och godsdeklaration klara för räddningstjänsten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
-    ['Militär last', 'Larma också egen chef enligt order. Ammunition: begär ammunitionsröjning.', 'SäkI 13, H SÄK VapAm']]],
+    ['Militär last', 'Larma också egen chef enligt order. Ammunition: begär ammunitionsröjning.', 'IFTEX del 1, kap 2 punkt 17 och 22']]],
   ['💥', 'Olycka', [
     ['Gör så här', '1. Bromsa, stäng av motorn, bryt batteriet. 2. Ingen rökning, inga gnistor, ingen el-utrustning. 3. Larma 112. 4. Ta på varselväst, sätt ut varningsanordningar. 5. Gå bort från platsen. Be andra gå bort. Följ räddningstjänsten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
     ['Rapport efteråt', 'Allvarlig olycka eller allvarligt tillbud: rapport till behörig myndighet inom en månad. Gäller till exempel vid dödsfall, intensivvård, minst ett dygn på sjukhus eller minst tre dagars arbetsoförmåga, eller vid utsläpp av minst 50 kg eller liter (kategori 0 och 1), 333 (kategori 2) eller 1000 (kategori 3 och 4). Klass 6.2: alla mängder.', 'ADR-S 1.8.5.1, 1.8.5.3'],
-    ['Ammunition', 'Rör inte skadad ammunition. Spärra av. Kontakta ammunitionsröjning.', 'H SÄK VapAm']]],
+    ['Ammunition', 'Rör inte skadad ammunition. Spärra av. Kontakta ammunitionsröjning.', 'IFTEX del 1, kap 2 punkt 17 och 22'],
+    ['Klickad eller skadad ammunition', KLICK, 'SäkI 13 kap 1 mom 35']]],
   ['💧', 'Läckage', [
     ['Skydda dig', 'Gå inte i spill. Rör det inte. Andas inte in ånga, rök eller damm. Stå med vinden i ryggen (uppvind).', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
     ['Hindra spridning', 'Om det är säkert: använd utrustning på fordonet. Stoppa spill från brunnar, diken och vatten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
@@ -872,7 +943,7 @@ const NOD = [
   ['🔥', 'Brand', [
     ['Liten brand', 'Om det är säkert: släck liten brand i däck, bromsar eller motorrum med brandsläckaren.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
     ['Brand i lasten', 'Släck inte brand i lastutrymmet. Gå bort från platsen. Larma 112.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
-    ['Klass 1', 'Brand nära explosiva varor: risk för explosion. Utrym långt bort. Ta skydd.', 'ADR-S 5.4.3, H SÄK VapAm']]],
+    ['Klass 1', 'Brand nära explosiva varor: risk för explosion. Utrym långt bort. Ta skydd.', 'ADR-S 5.4.3 (skriftliga instruktioner)']]],
   ['🌊', 'Vattenskydd', [
     ['Vad är det?', 'Område som skyddar dricksvatten. Kommun eller länsstyrelse kan ha egna regler för farligt gods där, t.ex. förbud eller anmälan.', 'Miljöbalken 7 kap 21–22 §'],
     ['Före resan', 'Kontrollera vägen. Kontrollera lokala föreskrifter hos kommunen eller länsstyrelsen.', 'Miljöbalken 7 kap 22 §'],
@@ -886,6 +957,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.14.3', d: '2026-12-26', fix: ['Tank: 14 slags giftiga gaser stoppas om LC50 är under 200 ppm. Appen frågar.', 'Tank: fler krav för varje ämne, t.ex. låst lock, inert gas, ren tank och högsta fyllning.', 'Tank och IBC-behållare: rätt tank för ämnet och datum för nästa kontroll.', 'Kontrollera fordon, handlingar och kollin före lastning. Dunkar och fat av plast: högst 5 år.', 'Militär: regler för klickad eller skadad ammunition.', 'Rätt källa för råd om ammunition, och rättade engelska texter i godsdeklarationen.'] },
   { v: '0.14.2', d: '2026-12-26', fix: ['Godsdeklaration, klass 7: fyll i radionuklid, aktivitet, kategori, transportindex och de andra uppgifterna som krävs.', 'Godsdeklaration, klass 6.2: ansvarig person och telefon.', 'Godsdeklaration: texter för självreaktiva ämnen, organiska peroxider, förpackning P101, gas i tank och UN 3509.', 'UN 1012: namnet på gasen ska stå i godsdeklarationen.', 'Klass 7 som komplett last: orange skylt med siffror.'] },
   { v: '0.14.1', d: '2026-12-26', fix: ['Stopp över 20 000 kg organiska peroxider, självreaktiva ämnen och polymeriserande ämnen.', 'Fler krav för lastning, t.ex. rengör lastytan, skydda mot vatten och håll kollina upprätt.', 'Klass 7: transportindex, dosrat och avstånd till människor.', 'Fler krav för fordon, t.ex. för IBC-behållare.', 'Sök på ett helt UN-nummer visar ämnet först.', 'Knappar ryms på smala telefoner.', 'Appen säger att den inte stöder bulk (löst gods).'] },
   { v: '0.14.0', d: '2026-12-26', ny: ['Versionshistorik: tryck på versionen på Start för att se vad som är uppdaterat.'] },
@@ -1003,10 +1075,11 @@ function viewRakna() {
 const optOf = e => BAT[e.un] ? ['bat', 'Batteriet är', [['hel', 'Helt'], ['stab', 'Skadat, stabilt'], ['farl', 'Skadat, farligt']]]
   : spOf(e) === '363' ? ['big', e.un === '3529' ? 'Bränsletankens volym (vatten)' : 'Bränsle i maskinen', [['nej', 'Högst 1000 liter'], ['ja', 'Över 1000 liter']]]
   : e.un === '3316' ? ['fg', 'Förpackningsgrupp', [['I', 'I'], ['II', 'II'], ['III', 'III'], ['-', 'Ingen']]]
-  : isR7(e) ? ['kl', 'Körs som komplett last', [['nej', 'Nej'], ['ja', 'Ja']]] : null;
+  : isR7(e) ? ['kl', 'Körs som komplett last', [['nej', 'Nej'], ['ja', 'Ja']]]
+  : tu6(e) ? ['lc', 'LC50 (bara för tank)', [['lag', 'Under 200 ppm'], ['ok', 'Minst 200 ppm']], 1] : null;
 function optChips(i) {
   const o = optOf(i.e); if (!o) return '';
-  return `<div class="chips" style="margin:6px 0 0;align-items:center"><span class="${i[o[0]] ? 'muted' : 'no'}">${o[1]}</span>${o[2].map(([k, n]) => `<button class="${i[o[0]] === k ? 'on' : ''}" data-act="opt" data-i="${i.idx}" data-v="${k}">${n}</button>`).join('')}</div>`;
+  return `<div class="chips" style="margin:6px 0 0;align-items:center"><span class="${i[o[0]] || o[3] ? 'muted' : 'no'}">${o[1]}</span>${o[2].map(([k, n]) => `<button class="${i[o[0]] === k ? 'on' : ''}" data-act="opt" data-i="${i.idx}" data-v="${k}">${n}</button>`).join('')}</div>`;
 }
 function howChips(i) {
   const ok = howOk(baseOf(i)); if (!ok.length) return '';
@@ -1116,7 +1189,7 @@ function pdfBytes(lines) {
 }
 const today = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 // Underskriften gäller bara den last och de uppgifter som fanns när den skrevs.
-const sigKey = () => JSON.stringify([S.items.map(i => [i.id, i.cl, i.qty, i.name, i.pk, i.pkd, i.st, i.fack, i.nm, i.tech, i.tc, i.te, i.cool, isEnv(i), ...(i.bat || i.big || i.fg ? [i.bat, i.big, i.fg] : []), ...['how', 'fw', 'avf', 'old', 'o96', ...DGX].filter(k => i[k]).map(k => k + i[k])]), S.mode, S.level, S.veh, Object.entries(store.get('dg', {})).filter(x => x[1]).sort()]);
+const sigKey = () => JSON.stringify([S.items.map(i => [i.id, i.cl, i.qty, i.name, i.pk, i.pkd, i.st, i.fack, i.nm, i.tech, i.tc, i.te, i.cool, isEnv(i), ...(i.bat || i.big || i.fg ? [i.bat, i.big, i.fg] : []), ...['how', 'fw', 'avf', 'old', 'o96', 'lc', ...DGX].filter(k => i[k]).map(k => k + i[k])]), S.mode, S.level, S.veh, Object.entries(store.get('dg', {})).filter(x => x[1]).sort()]);
 function sigs() {
   const a = store.get('dgsig', {});
   if ((a.s21 || a.s22) && a.key !== sigKey()) { store.set('dgsig', {}); return {}; }
@@ -1189,7 +1262,7 @@ function docX(i, en) {
   if (isKyld(i) && i.hall !== '-') o.push(`${en ? 'End of holding time' : 'Hålltiden upphör'}: ${i.hall || D}`);
   if (i.k41 && isKarl(i.e)) o.push(en ? 'CARRIAGE IN ACCORDANCE WITH 4.1.6.10' : 'TRANSPORT ENLIGT 4.1.6.10');
   if (isSR(i.e)) {
-    const enl = n => `${en ? 'CARRIAGE ACCORDING TO' : 'TRANSPORT ENLIGT'} ${n}`;
+    const enl = n => `${en ? 'CARRIAGE IN ACCORDANCE WITH' : 'TRANSPORT ENLIGT'} ${n}`;
     if (i.el1 && labelsOf(i.e).includes('1')) o.push(en ? 'THE LABEL CONFORMING TO MODEL NO. 1 IS NOT REQUIRED' : 'ETIKETT ENLIGT FÖRLAGA NR 1 KRÄVS EJ');
     if (i.gk) o.push(enl(p52 ? '2.2.52.1.8' : '2.2.41.1.13'));
     if (i.prv) o.push(enl(p52 ? '2.2.52.1.9' : '2.2.41.1.15'));
@@ -1233,8 +1306,8 @@ function docSp(i, en) {
   return (vehOf(S.veh).kind === 'tank' && i.e.x ? (en ? `, Special provision 640${i.e.x}` : `, Särbestämmelse 640${i.e.x}`) : '') + (big363(i) ? T(363) : '')
     + (BAT[i.e.un] && ['stab', 'farl'].includes(i.bat) ? T(376) + (i.bat === 'farl' ? (en ? ', Transport category 0' : ', Transportkategori 0') : '') : '')
     + (isFw(i.e) ? (([a, b]) => en ? `, Classification of fireworks by the competent authority of ${a} with the firework reference ${b}` : `, Klassificeringen av fyrverkeri genom behörig myndighet i ${a} med fyrverkeribeteckningen ${b}`)(i.fw ? [i.fw.split('/')[0], i.fw] : ['……', '……']) : '')
-    + (S.mode === 'MIL' && i.old && i.e.c === '1' ? (en ? ', MILITARY GOODS PACKED BEFORE 1 JANUARY 1990' : ', MILITÄRT GODS, FÖRPACKAT FÖRE DEN 1 JANUARI 1990') : '')
-    + (i.o96 && i.e.c === '1' ? (en ? ', CLASS 1 GOODS PACKED BETWEEN 1 JANUARY 1990 AND 31 DECEMBER 1996' : ', GODS I KLASS 1, FÖRPACKAT MELLAN DEN 1 JANUARI 1990 OCH DEN 31 DECEMBER 1996') : '');
+    + (S.mode === 'MIL' && i.old && i.e.c === '1' ? (en ? ', MILITARY GOODS PACKAGED PRIOR TO 1 JANUARY 1990' : ', MILITÄRT GODS, FÖRPACKAT FÖRE DEN 1 JANUARI 1990') : '')
+    + (i.o96 && i.e.c === '1' ? (en ? ', GOODS OF CLASS 1 PACKAGED BETWEEN 1 JANUARY 1990 AND 31 DECEMBER 1996' : ', GODS I KLASS 1, FÖRPACKAT MELLAN DEN 1 JANUARI 1990 OCH DEN 31 DECEMBER 1996') : '');
 }
 function dgPages(lang, r, vehName) {
   const t = MF[lang], d = store.get('dg', {}), pages = [], sig = sigs();

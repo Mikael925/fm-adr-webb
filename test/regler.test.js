@@ -670,3 +670,23 @@ test('Godsdeklaration: klass 6.2, gas i tank, UN 3509, P101, självreaktiva ämn
   assert.match(doc(run, [['1978', '', 5, { k41: 1 }]]).sv, /TRANSPORT ENLIGT 4\.1\.6\.10/);
   assert.equal(run(`last('CIV','FULL',[['2915','',5]]); const k1 = sigKey(); S.items[0].nuk = 'X'; k1 !== sigKey()`), true);
 });
+test('Tank: TU-koder, LC50 och kontroll före lastning (4.3.5, 4.3.2, 7.5.1.2)', async () => {
+  const run = await app(), TU6 = ['1953', '1955', '1967', '3160', '3162', '3303', '3304', '3305', '3306', '3307', '3308', '3309', '3310', '3355'], b = v => run(`(b => b && [b.k, b.t, !!b.stop])(vehBlock(calc().items, '${v}', calc().mix))`);
+  assert.deepEqual([...new Set(run(`JSON.stringify(DB.rows.filter(tu6).map(e => e.un))`).match(/\d{4}/g))].sort(), TU6);
+  for (const un of TU6) for (const v of ['tank', 'tankc']) {
+    let d = doc(run, [[un, '', 5]], v); assert.match(d.stop, /svara på frågan om LC50/, un); assert.equal(b('truck'), null, un);
+    d = doc(run, [[un, '', 5, { lc: 'lag' }]], v); assert.match(d.stop, /under 200 ppm/, un);
+    d = doc(run, [[un, '', 5, { lc: 'ok' }]], v); assert.equal(d.stop, '', un);
+  }
+  const q = (rows, v) => doc(run, rows, v).req;
+  assert.match(q([['1381', '', 5]], 'tank'), /skyddslocket|Skyddslocket/i); assert.match(q([['1381', '', 5]], 'tank'), /minst 12 cm vatten/); assert.match(q([['1381', '', 0, { how: 'TOM' }]], 'tank'), /tömd tank: Fyll den tömda tanken med kväve/); assert.doesNotMatch(q([['1381', '', 0, { how: 'TOM' }]], 'tank'), /minst 12 cm vatten|godkänd för ämnet/);
+  assert.match(q([['2813', '', 5]], 'tank'), /0,5 bar övertryck under hela transporten\. Efter tömning: fyll den tömda/); assert.match(q([['1789', '', 5]], 'tank'), /pH är 5,0–8,0/); assert.doesNotMatch(q([['1381', '', 5]]), /Skyddslocket|cm vatten/);
+  assert.match(q([['1202', '', 5]], 'tank'), /godkänd för ämnet.*6 år, och täthet 3 år/); assert.match(q([['1202', '', 5]], 'tankc'), /5 år, och täthet 2½ år/); assert.doesNotMatch(q([['1202', '', 5]]), /godkänd för ämnet/);
+  assert.match(q([['1202', '', 5]]), /högst 5 år från tillverkningen/); assert.match(q([['1202', '', 5]], 'fobu'), /FoBu och andra IBC-behållare: kontrollera datum/); assert.doesNotMatch(q([['1965', '', 5]]), /5 år från tillverkningen|IBC/); assert.doesNotMatch(q([['2908', '', 5]]), /Före lastning/);
+  assert.match(doc(run, [['0012', '', 5]], 'truck', 'MIL').req, /Klickad eller skadad ammunition/); assert.doesNotMatch(q([['0012', '', 5]]), /Klickad/);
+  // Varje TU-kod i tabellen har en text (TU6 är en fråga).
+  assert.deepEqual(JSON.parse(run(`JSON.stringify([...new Set(DB.rows.flatMap(e => e.tu || []))].filter(n => n !== 6 && !TU.some(t => t[0] === n)))`)), []);
+  // Engelska texter enligt ADR 2025 (5.4.1.2.3, 1.6.1.3, 1.6.1.4).
+  assert.match(doc(run, [['3101', '', 5, { gk: 1, prv: 1 }]]).en, /CARRIAGE IN ACCORDANCE WITH 2\.2\.52\.1\.8, CARRIAGE IN ACCORDANCE WITH 2\.2\.52\.1\.9/);
+  assert.match(doc(run, [['0012', '', 5, { old: 1 }]], 'truck', 'MIL').en, /MILITARY GOODS PACKAGED PRIOR TO 1 JANUARY 1990/); assert.match(doc(run, [['0012', '', 5, { o96: 1 }]]).en, /GOODS OF CLASS 1 PACKAGED BETWEEN 1 JANUARY 1990 AND 31 DECEMBER 1996/);
+});
