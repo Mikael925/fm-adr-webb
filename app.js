@@ -1135,7 +1135,8 @@ function privBox() {
     <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
     <div class="para"><b>Så länge finns uppgifterna kvar</b>Tills du ändrar eller raderar dem, tömmer webbläsarens data eller tar bort appen. Safari kan radera dem om du inte öppnar sidan på en vecka. Lägg därför till appen på hemskärmen, se Tips.</div>
     <div class="para"><b>Andra kan se dem</b>Alla som använder samma enhet kan öppna appen och se uppgifterna. Radera dem innan du lämnar ifrån dig enheten.</div>
-    <div class="para"><b>PDF</b>En PDF som du sparar eller delar är en egen fil. Den raderas inte av knappen här.</div>
+    <div class="para"><b>PDF</b>En PDF som du sparar eller delar är en egen fil. Den raderas inte av knappen här.</div>${window.FmAndroid ? `
+    <div class="para"><b>Kopior i Android-appen</b>Appen behåller en kopia av varje PDF som du har gjort. Den kan också ha kvar mallar och egen lista från en version före 0.6.0. Knappen här raderar inte kopiorna. Ta bort appen från telefonen för att radera dem.</div>` : ''}
     <div class="para"><b>Cookies och statistik</b>FM-ADR har inga cookies, ingen statistik och ingen reklam.</div>
     <div class="para"><b>GitHub</b>Sidan och nya versioner hämtas från GitHub. GitHub sparar besökarens IP-adress av säkerhetsskäl.${src('GitHub Docs, What is GitHub Pages?')}</div>
     <button class="big" data-act="wipe">Radera alla mina uppgifter</button></div></details>`;
@@ -1722,7 +1723,7 @@ document.addEventListener('click', ev => {
     case 'dghall': if (it.hall === '-') delete it.hall; else it.hall = '-'; save(); dgSheet(); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': sumPdf(); break;
-    case 'wipe': if (confirm('Radera alla dina uppgifter på den här enheten?\n\nLast, mallar, egen lista, godsdeklaration, underskrift och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
+    case 'wipe': if (confirm('Radera alla dina uppgifter på den här enheten?\n\nLast, mallar, egen lista, godsdeklaration, underskrift och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
 });
