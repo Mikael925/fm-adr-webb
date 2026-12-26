@@ -734,3 +734,13 @@ test('Gasflaskor, riktningspilar, fyllnadsgrad, klass 1 och bärgningsförpackni
   assert.equal(run(`last('CIV','FULL',[['1202','',5]]); const k9 = sigKey(); S.items[0].brg = 1; k9 !== sigKey()`), true);
   assert.deepEqual(JSON.parse(run(`JSON.stringify(VEH.map(v => v[0]).filter(v => !VEH_EN[v]))`)), []);
 });
+test('Samemballering, P200 utanför klass 2 och stora tömda föremål (4.1.10, 4.1.6, 4.1.3.8)', async () => {
+  const run = await app(), q = (rows, v, m) => doc(run, rows, v, m).req, A = /Olika farligt gods i samma kolli/, K = /packa bara gods med samma UN-nummer/;
+  assert.match(q([['1202', '', 5], ['1824', '', 5]]), A); assert.match(q([['1202', '', 5], ['1824', '', 5]]), /högst 100 kg/); assert.doesNotMatch(q([['1202', '', 5], ['1824', '', 5]]), K);
+  for (const [r, v] of [[[['1202', '', 5]]], [[['1202', '', 5], ['1202', '', 9]]], [[['1202', '', 5], ['1203', '', 5]], 'tank'], [[['1202', '', 5], ['1203', '', 5]], 'fobu'], [[['1202', '', 5], ['1824', '', 0, { how: 'TOM' }]]]]) assert.doesNotMatch(q(r, v), A, JSON.stringify(r));
+  assert.match(q([['0012', '', 5], ['0081', '', 5]]), K); assert.doesNotMatch(q([['0012', '', 5], ['0081', '', 5]]), A); assert.match(q([['0012', '', 5], ['1202', '', 5]]), K); assert.match(q([['0012', '', 5]]), K); assert.match(q([['0012', '', 5]]), /Fler än två: skriv "GODS MED UN-NUMMER"/); assert.doesNotMatch(q([['0012', '', 5, { how: 'LQ' }]]), K); assert.doesNotMatch(q([['1202', '', 5]]), K);
+  assert.match(q([['2915', '', 5], ['2916', '', 5]]), /Klass 7: packa bara/); assert.doesNotMatch(q([['2915', '', 5], ['2916', '', 5]]), /högst 100 kg/);
+  assert.match(q([['1202', '', 5, { how: 'LQ' }], ['1263', '', 5, { how: 'LQ' }]]), /LQ och EQ: packa aldrig ihop/); assert.doesNotMatch(q([['1202', '', 5, { how: 'LQ' }]]), /LQ och EQ: packa/);
+  for (const un of ['1051', '1052', '1745', '1746', '2495']) { assert.doesNotMatch(q([[un, '', 5]]), /typgodkänd|högst 5 år|pilarna uppåt|Fyller ni/, un); assert.match(q([[un, '', 5]]), /ventilerna ska vara stängda/, un); }
+  const T = (un, v) => q([[un, '', 0, { how: 'TOM' }]], v), S8 = /stort tömt föremål/; assert.match(T('1202'), S8); for (const [un, v] of [['1202', 'tank'], ['1202', 'fobu'], ['1965', 'truck'], ['0081', 'truck']]) assert.doesNotMatch(T(un, v), S8, un + v);
+});
