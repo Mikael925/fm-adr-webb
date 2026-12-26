@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.15.2';
+const VERSION = '0.15.3';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -385,6 +385,9 @@ function packReq(items, veh, mil) {
   if (b.length) P(`${unqOf(b)} i IBC-behållare: bara behållare som myndigheten har godkänt. ${god}`, 'ADR-S 4.1.4.2 IBC99');
   if (sk.length) P(`${unqOf(sk)} i säckar: ${veh.cont ? 'sluten container' : 'täckt fordon'}, eller säckarna i en sluten, styv overpack.`, 'ADR-S 4.1.4.1 P002 (PP37)');
   if (sk2.length) P(`${unqOf(sk2)} i säckar: bara ${veh.cont ? 'sluten container' : 'täckt fordon'}. Presenning räcker inte.`, 'ADR-S 4.1.4.1 ' + [g('PP38').length && 'P002 (PP38)', g('P410').length && 'P410 (c)'].filter(Boolean).join(', '));
+  const pp11 = items.filter(i => i.e.un === '1362' || (i.e.un === '1309' && i.e.pg === 'III')), pp7 = items.filter(i => i.e.un === '2000');
+  if (pp11.length) P(`${unqOf(pp11)} i säckar 5H1, 5L1 eller 5M1: säckarna ska ligga i en yttre plastsäck och vara inplastade på pall.`, 'ADR-S 4.1.4.1 P002 (PP11)');
+  if (pp7.length) P(`${unqOf(pp7)} utan förpackning på pall: bara som komplett last i ${veh.cont ? 'sluten container' : 'täckt fordon'}. Plasta in pallen och säkra den, till exempel med stålband. Högst 1000 kg brutto per pall.`, 'ADR-S 4.1.4.1 P002 (PP7)');
   if (bt.length) P(`${unqOf(bt)}, begagnade batterier i batteribehållare: behållaren ska vara täckt, eller ${veh.cont ? 'containern sluten' : 'fordonet täckt'} eller med presenning. Lasta inte batterier högre än behållarens väggar.`, 'ADR-S 4.1.4.1 P801 (2)');
   return out;
 }
@@ -478,17 +481,19 @@ function loadReq(items, level, veh, mil, exc, exr) {
   }
   if (full && v(1).length) P(`${unqOf(v(1))}: ${veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning'}. Skydda kollina mot fukt.`, m(52, 'ADR-S 7.2.4 V1'));
   // V-koder. V5 gäller också vid 1.1.3.6 (1.1.3.6.2).
+  const ut = veh.cont ? 'sluten container' : 'täckt fordon';
   if (full) {
-    const ut = veh.cont ? 'sluten container' : 'täckt fordon', pr = `${ut} eller ${veh.cont ? 'container' : 'fordon'} med presenning`, ibc = [];
+    const pr = `${ut} eller ${veh.cont ? 'container' : 'fordon'} med presenning`, ibc = [];
     if (v(10).length) ibc.push(`${unqOf(v(10))}: ${pr}.`);
     const b11 = v(11).filter(i => !v(10).includes(i)); if (b11.length) ibc.push(`${unqOf(b11)}: ${pr}, om IBC-behållaren inte är av metall eller styv plast.`);
     if (v(12).length) ibc.push(`${unqOf(v(12))}: ${ut}, om IBC-behållaren är av typ 31HZ2 (till exempel 31HA2).`);
     if (v(15).length) ibc.push(`${unqOf(v(15))}: ${ut}.`);
     if (ibc.length) P(`Bara för IBC-behållare. ${ibc.join(' ')}`, 'ADR-S 7.2.4 ' + [10, 11, 12, 15].filter(n => n === 11 ? b11.length : v(n).length).map(n => 'V' + n).join(', '));
-    if (v(13).length) P(`${unqOf(v(13))} i säckar 5H1, 5L1 eller 5M1: ${ut}.`, 'ADR-S 7.2.4 V13');
     const sp327 = v(14).filter(i => i.avf); if (sp327.length) P(`${unqOf(sp327)} som avfall: bara ventilerat eller öppet fordon eller ventilerad eller öppen container.`, 'ADR-S 7.2.4 V14, 3.3 (327)');
     if (veh.cont && v(3).length) P(`${unqOf(v(3))}, fyrverkerier eller pulver som kan rinna ut: containergolvet ska ha en yta som inte är av metall, eller vara övertäckt.`, 'ADR-S 7.2.4 V3');
   }
+  // V13 = PP12 (samma UN-nummer). V13 gäller inte vid 1.1.3.6, men PP12 gör det.
+  if (v(13).length) P(`${unqOf(v(13))} i säckar 5H1, 5L1 eller 5M1: bara ${ut}. Presenning räcker inte.`, `ADR-S ${full ? '7.2.4 V13, ' : ''}4.1.4.1 P002 (PP12)`);
   if (v(5).length) P(`${unqOf(v(5))}: lasta inte kollina i småcontainer (högst 3 m³).`, 'ADR-S 7.2.4 V5');
   // CV-koder. Alla utom CV1 gäller också vid 1.1.3.6 (1.1.3.6.2).
   const c2 = cv(2), c24 = cv(24);
@@ -639,6 +644,13 @@ function spec33(items, tank) {
     for (const [k, t] of [['stab', 'skadat eller defekt, men stabilt. Förpackning enligt P908 eller LP904.'], ['farl', 'skadat och farligt (kan falla isär, reagera, brinna eller avge farlig gas). Transportkategori 0. Förpackning enligt P911 eller LP906.']])
       P(g.filter(i => i.bat === k), `${t} Märk kollina "SKADADE/DEFEKTA ${n}". En sakkunnig ska bedöma batteriet.${mil ? ' SäkI: skadade batterier får bara köras enligt villkor från behörig myndighet.' : ''}`, `ADR-S 3.3 (376${k === 'farl' ? ', 677' : ''}), 4.1.4${mil ? ', SäkI 13 bilaga 2 (661)' : ''}`);
   }
+  // Avfall med egna krav på förpackning. Gäller också vid 1.1.3.6.
+  const avf = (...un) => tank ? [] : items.filter(i => i.avf && un.includes(i.e.un)), gb = avf('1950', '2037'), aer = gb.filter(i => i.e.un === '1950'), beh = gb.filter(i => i.e.un === '2037');
+  P(gb, `förbrukade behållare som avfall. Förpackningen ska vara ventilerad, så att farlig gas och tryck inte byggs upp.${aer.length ? `${beh.length ? ' UN 1950: lägg' : ' Lägg'} i material som suger upp vätska som läcker.` : ''} Läcker en behållare, eller är den kraftigt deformerad: bara i bärgningsförpackning eller bärgningstryckkärl. Farligt tryck får inte byggas upp där.${vehOf(S.veh).cont ? ' Med båt: inte i sluten container.' : ''}`,
+    `ADR-S 3.3 (327), 4.1.4.1 ${[aer.length && 'P207 (PP87)', beh.length && 'P003 (PP96)'].filter(Boolean).join(', ')}, 4.1.4.3 LP200 (L2)`);
+  P(avf('1057'), 'förbrukade tändare som avfall. Använd en styv förpackning på högst 60 liter. Fyll den med vatten eller annat skyddsmaterial, så att tändanordningarna är helt täckta. Förpackningen ska vara ventilerad, så att brandfarlig gas och tryck inte byggs upp. Bara ventilerat eller öppet fordon eller ventilerad eller öppen container. Otäta eller kraftigt deformerade tändare: bara i bärgningsförpackning. Farligt tryck får inte byggas upp där.', 'ADR-S 3.3 (654), 4.1.4.1 P003');
+  for (const [n, un] of [['LITIUMBATTERIER', ['3090', '3091', '3480', '3481']], ['NATRIUMJONBATTERIER', ['3551', '3552']]])
+    P(avf(...un).filter(i => !['stab', 'farl'].includes(i.bat)), `hela batterier till återvinning eller bortskaffande. De får förpackas enligt P909. Skydda dem mot kortslutning. Märk kollina "${n} FÖR ÅTERVINNING" eller "${n} FÖR BORTSKAFFANDE".`, 'ADR-S 3.3 (377), 4.1.4.1 P909');
   if (!tank) P(items.filter(i => SP675.includes(i.e.un)), 'märk kollina "Förvaras åtskilt från antändningskällor".', 'ADR-S 3.3 (633)');
   // Tillstånd från behörig myndighet.
   const kop = items.filter(i => i.e.c === '1' && (i.e.un === '0190' || /N\.O\.S\./.test(i.e.sv)));
@@ -1057,6 +1069,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.15.3', d: '2026-12-26', fix: ['Avfall: hur förbrukade aerosoler, gasbehållare, tändare och batterier ska vara förpackade och märkta.', 'Säckar med UN 1361, 2213 och 3077: täckt fordon också när lasten är under 1000 poäng.', 'Säckar med UN 1309 och 1362, och celluloid (UN 2000) på pall: regler för förpackningen.'] },
   { v: '0.15.2', d: '2026-12-26', fix: ['Tydligare text: det du skriver sparas bara i din egen telefon eller dator, inte på webbplatsen. Texten finns nu vid last, mallar, egen lista, godsdeklaration och underskrift.', 'PDF: den skickas inte till webbplatsen. Du väljer själv var den sparas.'] },
   { v: '0.15.1', d: '2026-12-26', fix: ['Tömd tank där kontrollen har gått ut: rätt text i godsdeklarationen.', 'Avfall: när ni får uppskatta mängden, och texten i godsdeklarationen.', 'Militär: var ni inte får ställa upp fordon med ammunition över natten.', 'Torris runt kollin: kollina ska ligga kvar när torrisen har försvunnit.'] },
   { v: '0.15.0', d: '2026-12-26', ny: ['Start: läs hur dina uppgifter sparas.', 'Start: knapp som raderar alla dina uppgifter på enheten.'] },
