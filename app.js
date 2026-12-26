@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.14.4';
+const VERSION = '0.14.5';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -305,25 +305,47 @@ function kontrollReq(items, veh, mil) {
     } else P('Har datum för tankens kontroll gått ut? Tömd, ej rengjord tank får då bara köras till kontroll.', 'ADR-S 4.3.2.3.7, 4.3.2.4.4');
     return out;
   }
-  P('Kontrollera att kollina är hela, rena och täta. Lasta inte kollin som är skadade eller läcker.', 'ADR-S 1.4.2.2.1 c' + (items.some(i => !['2', '6.2', '7'].includes(i.e.c)) ? ', 4.1.1.9' : ''));
+  const brg = items.filter(i => isBrg(i.e)), bk = brg.filter(i => isFlaska(i.e)), bf = brg.filter(i => !isFlaska(i.e));
+  P('Kontrollera att kollina är hela, rena och täta. Lasta inte kollin som är skadade eller läcker.' + (bf.length ? ' De får bara köras i en godkänd bärgningsförpackning, eller i en större, lämplig och godkänd förpackning.' : '') + (bk.length ? ' Skadade gasflaskor får bara köras i ett godkänt bärgningstryckkärl.' : '') + (brg.length && full ? ' Välj det i godsdeklarationen.' : ''), 'ADR-S 1.4.2.2.1 c' + (items.some(i => !['2', '6.2', '7'].includes(i.e.c)) ? ', 4.1.1.9' : '') + (bf.length ? ', 4.1.1.19' : '') + (bk.length ? ', 4.1.1.20' : ''));
+  const gas = items.filter(i => isFlaska(i.e)), kryo = gas.filter(i => isKryo(i.e)), fl = gas.filter(i => !isKryo(i.e)), opp = kryo.filter(i => OPPEN.includes(i.e.un));
+  if (fl.length) {
+    P(`${unqOf(fl)}, gasflaskor och andra tryckkärl: ventilerna ska vara stängda under hela transporten. Skydda ventilerna med skyddskåpa, krage, ram eller låda, om de inte är gjorda för att tåla skador. Flaskpaket: ventilerna på de enskilda flaskorna får ibland vara öppna, se 4.1.6.5.`, 'ADR-S 4.1.6.5, 4.1.6.8');
+    P(`${unqOf(fl)}: märkningen på kärlet ska gå att läsa, också datum för återkommande kontroll. Har datumet gått ut: fyll inte kärlet. Det får då bara köras till kontroll, bortskaffning eller återvinning.${fl.some(i => i.e.c === '2' && i.e.how !== 'TOM') ? ' Välj det i godsdeklarationen (klass 2).' : ''}`, 'ADR-S 4.1.6.10, 4.1.6.13 d' + (fl.some(i => i.e.c === '2') ? ', 5.4.1.2.2 b' : ''));
+  }
+  if (kryo.length) P(`${unqOf(kryo)}, kyld gas i slutna kryokärl: ventilerna ska vara stängda och skyddade mot skador. Stäng inte av tryckavlastningen. Kontrollera datum för återkommande kontroll.`, 'ADR-S 4.1.6.5, 4.1.6.8, 4.1.4.1 P203 (6), (8)');
+  if (opp.length) P(`${unqOf(opp)} i öppna kryokärl (högst 450 liter): gasen ska kunna komma ut. Täta inte öppningen. Håll kärlet upprätt.`, 'ADR-S 4.1.4.1 P203 (öppna kryokärl 2, 7, 8)');
+  const slutna = kryo.filter(i => !OPPEN.includes(i.e.un));
+  if (slutna.length) P(`${unqOf(slutna)}: får inte vara i öppna kryokärl.`, 'ADR-S 4.1.4.1 P203');
   const pl = items.filter(i => ['3', '4.1', '4.2', '4.3', '5.1', '5.2', '6.1', '8', '9'].includes(i.e.c) && stOf(i) !== 'A' && !BAT[i.e.un]);
   if (pl.length) P('Dunkar och fat av plast, och IBC-behållare av plast: högst 5 år från tillverkningen, om inte en kortare tid gäller. Titta på märkningen.', 'ADR-S 4.1.1.15');
   if (pl.some(i => /I/.test(i.e.tk || ''))) P(`${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: kontrollera datum för senaste kontroll. Är den äldre än 2½ år: fyll inte behållaren.`, m(32, 'ADR-S 4.1.2.2'));
   return out;
 }
+// Tryckkärl: gas i klass 2 (inte aerosoler, föremål och prov) och ämnen i andra klasser med P200 (4.1.6). OPPEN: gaser som får vara i öppna kryokärl (P203).
+const P200X = ['1051', '1052', '1745', '1746', '2495'], OPPEN = ['1913', '1951', '1963', '1970', '1977', '2591', '3136', '3158'];
+const isFlaska = e => (e.c === '2' && /^[1-489]/.test(e.cl || '')) || P200X.includes(e.un), isKryo = e => e.c === '2' && /^3/.test(e.cl || '');
+const isBrg = e => !['1', '6.2', '7'].includes(e.c) && !BAT[e.un]; // bärgningsförpackning (4.1.1.19) och bärgningstryckkärl (4.1.1.20)
 // Förpackning, IBC och stapling (pi i adr.json, ADR-S 4.1.1.3, 4.1.4, 7.5.7).
 function packReq(items, veh, mil) {
   const out = [], P = (t, s) => out.push([t, s]), g = (...k) => items.filter(i => k.some(x => pi(i.e, x))), kolli = items.filter(i => veh.kind !== 'ibc' || !inTank(i.e, 'fobu')), sm = (mom, s) => (mil ? `SäkI 13 kap 2 mom ${mom}, ` : '') + s;
   const typ = kolli.filter(i => ['I', 'II', 'III'].includes(i.e.pg) && !['1', '2', '6.2', '7'].includes(i.e.c) && stOf(i) !== 'A' && i.e.un !== '3509'), fg = f => typ.filter(i => i.e.pg === f);
   if (typ.length) P(`Förpackningen ska vara typgodkänd (UN-märkt) för rätt förpackningsgrupp. ${[['I', 'X'], ['II', 'X eller Y'], ['III', 'X, Y eller Z']].filter(([f]) => fg(f).length).map(([f, b]) => `${unqOf(fg(f))} (FG ${f}): märkt ${b}.`).join(' ')} Några ämnen har egna undantag i 4.1.4.`, sm('20, 22', 'ADR-S 4.1.1.3, 6.1.3.1'));
+  const t2 = kolli.filter(i => i.e.c === '1' || isSR(i.e)), t1 = t2.filter(i => i.e.c === '1'), sr = t2.filter(i => i.e.c !== '1');
+  if (t1.length) P(`${unqOf(t1)}: förpackningen ska vara typgodkänd (UN-märkt) och märkt X eller Y. Undantag: stora, robusta militära föremål som får köras utan förpackning, förpackning som myndigheten har godkänt (P101) och gammalt gods (välj 1990–1996${mil ? ' eller före 1990' : ''} i godsdeklarationen).`, sm('20, 22', 'ADR-S 4.1.1.18, 4.1.5.5, 4.1.5.15, 4.1.5.18, 1.6.1.4' + (mil ? ', 1.6.1.3' : '')));
+  if (sr.length) P(`${unqOf(sr)}: förpackningen ska vara typgodkänd (UN-märkt) och märkt X eller Y.${sr.some(i => stOf(i) === 'L') ? ' Vätska: använd inte metallförpackning som klarar vätsketryckprovet för FG I. Fråga tillverkaren.' : ''}`, sm('20, 22', 'ADR-S 4.1.1.18, 4.1.7.1.1'));
+  const vat = kolli.filter(i => stOf(i) === 'L' && !['1', '2', '7'].includes(i.e.c)), pil = kolli.filter(i => vat.includes(i) || isKryo(i.e) || i.e.un === '3363' || (i.e.c === '6.2' && !i.e.st) || (i.e.c === '1' && /VÄTSKA|FLYTANDE|, LÖSNING/i.test(i.e.sv)));
+  if (pil.length) P(`Kollin med riktningspilar: lasta dem med pilarna uppåt. Förpackningar med vätska i innerförpackningar ska ha pilar på två motsatta sidor. Det finns undantag, till exempel för små innerförpackningar.${kolli.length > pil.length ? ' Lasta farliga vätskor under torrt farligt gods om det går.' : ''}`, sm(24, 'ADR-S 7.5.1.5, 5.2.1.10'));
+  const fyll = items.filter(i => stOf(i) === 'L' && !['1', '2', '6.2', '7'].includes(i.e.c) && !P200X.includes(i.e.un)), ib = fyll.filter(i => /I/.test(i.e.tk || ''));
+  if (fyll.length) P(`Fyller ni vätska: fyll aldrig behållaren helt. Högsta fyllning vid 15 °C beror på när vätskan börjar koka: under 60 °C: 90 %, under 100 °C: 92 %, under 200 °C: 94 %, under 300 °C: 96 %, annars 98 %. Kokpunkten står i säkerhetsdatabladet.${ib.length ? ` ${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: högst 98 % vid 50 °C.` : ''} Några ämnen har egna gränser.`, 'ADR-S 4.1.1.4');
+  if (mil && kolli.length) P('Håll farligt gods åtskilt från andra kollin, så att det snabbt kan tas bort vid en olycka. Ställ det så att det är lätt att nå.', 'SäkI 13 kap 2 mom 55');
   if (kolli.length) P(`Stapla bara kollin som är gjorda för det.${mil ? ' Typgodkända kollin: högst 3 m.' : ''}${kolli.some(i => /I/.test(i.e.tk || '')) ? ' IBC-behållare: följ märket för stapling.' : ''} Dra inte spännband så hårt att kollina skadas.${mil ? ' Mjuka kollin, till exempel papplådor och plastdunkar: dra inte band över dem utan skydd som avlastar trycket.' : ''}`, sm(55, 'ADR-S 7.5.7.1, 7.5.7.2' + (kolli.some(i => /I/.test(i.e.tk || '')) ? ', 6.5.2.2.2' : '')));
-  const s4 = g('BB4', 'B7'), b8 = g('B8').filter(i => renEj(i.e)), b2 = g('BB2'), p2 = g('PP81'), a = g('P099'), b = g('IBC99').filter(i => !a.includes(i)), sk = g('PP37'), sk2 = g('PP38', 'P410'), bt = g('P801');
+  const s4 = g('BB4', 'B7'), b8 = g('B8').filter(i => renEj(i.e)), b2 = fyll.filter(i => pi(i.e, 'BB2')), at = ib.filter(i => !(i.e.c === '3' && i.e.pg === 'III') && i.e.rn !== 'ren'), p2 = g('PP81'), a = g('P099'), b = g('IBC99').filter(i => !a.includes(i)), sk = g('PP37'), sk2 = g('PP38', 'P410'), bt = g('P801');
   if (s4.length) P(`${unqOf(s4)}: IBC-behållare får vara på högst 450 liter.`, `ADR-S 4.1.4.2 IBC02 (${[g('BB4').length && 'BB4', g('B7').length && 'B7'].filter(Boolean).join(', ')})`);
   if (b8.length) P(`${unqOf(b8)}: får inte vara i IBC-behållare i ren form. Ångtrycket är för högt.`, 'ADR-S 4.1.4.2 IBC02, IBC03 (B8)');
-  if (b2.length) P(`${unqOf(b2)} i IBC-behållare${veh.kind === 'ibc' ? ' (också FoBu)' : ''}: bara om ångtrycket är högst 110 kPa vid 50 °C eller högst 130 kPa vid 55 °C. Fråga leverantören.`, 'ADR-S 4.1.4.2 IBC02 (BB2)');
-  if (p2.length) P(`${unqOf(p2)}${p2.some(i => i.e.un === '2031' && i.e.cl === 'C1') ? ' (UN 2031: över 55 % salpetersyra)' : ''}: fat och dunkar av plast som är enda förpackningen får vara högst 2 år gamla, inte 5 år.${g('B15').length ? ' UN 2031 över 55 %: samma tid för IBC-behållare av styv plast eller med innerbehållare av plast.' : ''}`, 'ADR-S 4.1.4.1 P001 (PP81)' + (g('B15').length ? ', 4.1.4.2 IBC02 (B15)' : ''));
+  if (at.length) P(`${unqOf(at)} i IBC-behållare${veh.kind === 'ibc' ? ' (också FoBu)' : ''}: bara om ångtrycket är högst 110 kPa vid 50 °C eller högst 130 kPa vid 55 °C. Fråga leverantören.`, 'ADR-S 4.1.1.10' + (b2.length ? ', 4.1.4.2 IBC02 (BB2)' : ''));
+  if (p2.length) P(`${unqOf(p2)}${p2.some(i => i.e.un === '2031' && i.e.cl === 'C1') ? ` (${p2.some(i => i.e.un !== '2031') ? 'UN 2031: ' : ''}över 55 % salpetersyra)` : ''}: fat och dunkar av plast som är enda förpackningen får vara högst 2 år gamla, inte 5 år.${g('B15').length ? `${p2.some(i => i.e.un !== '2031') ? ' UN 2031 över 55 %: samma' : ' Samma'} tid för IBC-behållare av styv plast eller med innerbehållare av plast.` : ''}`, 'ADR-S 4.1.4.1 P001 (PP81)' + (g('B15').length ? ', 4.1.4.2 IBC02 (B15)' : ''));
   const god = 'Ta med en kopia av godkännandet, eller välj i godsdeklarationen att förpackningen är godkänd.';
-  if (a.length) P(`${unqOf(a)}: bara förpackning som myndigheten har godkänt${a.some(i => i.e.un === '1614') ? ' (UN 1614: eller förpackning enligt P601)' : ''}. ${god}`, 'ADR-S 4.1.4.1 P099' + (a.some(i => pi(i.e, 'IBC99')) ? ', 4.1.4.2 IBC99' : ''));
+  if (a.length) P(`${unqOf(a)}: bara förpackning som myndigheten har godkänt${a.some(i => i.e.un === '1614') ? ` (${a.some(i => i.e.un !== '1614') ? 'UN 1614: ' : ''}eller förpackning enligt P601)` : ''}. ${god}`, 'ADR-S 4.1.4.1 P099' + (a.some(i => pi(i.e, 'IBC99')) ? ', 4.1.4.2 IBC99' : ''));
   if (b.length) P(`${unqOf(b)} i IBC-behållare: bara behållare som myndigheten har godkänt. ${god}`, 'ADR-S 4.1.4.2 IBC99');
   if (sk.length) P(`${unqOf(sk)} i säckar: ${veh.cont ? 'sluten container' : 'täckt fordon'}, eller säckarna i en sluten, styv overpack.`, 'ADR-S 4.1.4.1 P002 (PP37)');
   if (sk2.length) P(`${unqOf(sk2)} i säckar: bara ${veh.cont ? 'sluten container' : 'täckt fordon'}. Presenning räcker inte.`, 'ADR-S 4.1.4.1 ' + [g('PP38').length && 'P002 (PP38)', g('P410').length && 'P410 (c)'].filter(Boolean).join(', '));
@@ -526,7 +548,7 @@ function howReq(items, adr, veh, mil) {
   }
   if (lq.length) {
     P(`Begränsad mängd (LQ), högst per innerförpackning: ${lim(lq, e => /SP/.test(e.lq) ? '– gränsen beror på ämnena i satsen' : e.lq)}. Kollit får väga högst 30 kg brutto. Brickor med sträck- eller krympfilm: högst 20 kg.`, m('67, 68', 'ADR-S tabell A kolumn 7a, 3.4.2, 3.4.3'));
-    P('LQ: märk varje kolli med LQ-märket (fyrkant på spetsen, minst 100 × 100 mm). Vätskor: också riktningspilar. Syns märket inte genom ytterhöljet (overpack): märk det med "OVERPACK" och LQ-märket.', m(69, 'ADR-S 3.4.7, 3.4.11, 5.2.1.10'));
+    P('LQ: märk varje kolli med LQ-märket (fyrkant på spetsen, minst 100 × 100 mm). Vätskor: också riktningspilar. Ställ kollin med pilarna uppåt. Syns märket inte genom ytterhöljet (overpack): märk det med "OVERPACK" och LQ-märket.', m(69, 'ADR-S 3.4.7, 3.4.11, 5.2.1.10, 7.5.1.5'));
     P('LQ: avsändaren ska meddela transportören den totala bruttovikten, så att det går att spåra.', 'ADR-S 3.4.12');
     if (lqKg(items) > 8000) P(`LQ ${fmt(lqKg(items))} kg brutto: har transportenheten totalvikt över 12 ton ska den ha LQ-märket (minst 250 × 250 mm) fram och bak. ${veh.cont ? 'Containern ska ha märket på alla fyra sidor. ' : ''}Orange skyltar räcker om annat gods kräver dem. Tunnlar i kategori E är då förbjudna.`, m(67, 'ADR-S 3.4.13–3.4.15, 8.6.4'));
   }
@@ -990,6 +1012,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.14.5', d: '2026-12-26', fix: ['Gasflaskor: stängd och skyddad ventil, och datum för kontroll.', 'Kollin med riktningspilar: pilarna uppåt.', 'Dunkar, fat och IBC-behållare: hur mycket ni får fylla.', 'Klass 1, organiska peroxider och självreaktiva ämnen: förpackning märkt X eller Y.', 'Militär: håll farligt gods åtskilt från andra kollin och lätt att nå.', 'Skadade kollin: bärgningsförpackning, med text i godsdeklarationen.', 'IBC-behållare: gräns för ångtryck gäller fler vätskor.', 'Engelsk godsdeklaration: fordonet står på engelska.'] },
   { v: '0.14.4', d: '2026-12-26', fix: ['FoBu: stopp för ämnen som bara får vara i IBC-behållare på högst 450 liter.', 'FoBu: ämnen med högt ångtryck får inte vara i IBC-behållare i ren form. Appen frågar.', 'Bensin i IBC-behållare: kontrollera ångtrycket.', 'Kollin: rätt märkt förpackning (X, Y, Z), stapling, säckar i täckt fordon och 2 år för plast med starka syror.', 'Förpackning som myndigheten måste godkänna: krav och text i godsdeklarationen.', 'Klass 1, grupp J: fordonets certifikat ska tillåta gruppen.', 'Våta batterier: appen visar när ADR inte gäller.'] },
   { v: '0.14.3', d: '2026-12-26', fix: ['Tank: 14 slags giftiga gaser stoppas om LC50 är under 200 ppm. Appen frågar.', 'Tank: fler krav för varje ämne, t.ex. låst lock, inert gas, ren tank och högsta fyllning.', 'Tank och IBC-behållare: rätt tank för ämnet och datum för nästa kontroll.', 'Kontrollera fordon, handlingar och kollin före lastning. Dunkar och fat av plast: högst 5 år.', 'Militär: regler för klickad eller skadad ammunition.', 'Rätt källa för råd om ammunition, och rättade engelska texter i godsdeklarationen.'] },
   { v: '0.14.2', d: '2026-12-26', fix: ['Godsdeklaration, klass 7: fyll i radionuklid, aktivitet, kategori, transportindex och de andra uppgifterna som krävs.', 'Godsdeklaration, klass 6.2: ansvarig person och telefon.', 'Godsdeklaration: texter för självreaktiva ämnen, organiska peroxider, förpackning P101, gas i tank och UN 3509.', 'UN 1012: namnet på gasen ska stå i godsdeklarationen.', 'Klass 7 som komplett last: orange skylt med siffror.'] },
@@ -1252,8 +1275,9 @@ const MF = {
     nex: 'net explosive mass', tot1: 'Total net explosive mass, Class 1', cat: 'Transport category', val: 'Calculated value (ADR 1.1.3.6.4)', lvl: 'Carriage under', road: 'Not applicable (road)' },
 };
 // Delad last (bil + släp) ger en godsdeklaration för varje fordon (ADR-S 5.4.1.4.2).
+const VEH_EN = { van: 'Van', truck: 'Truck', trailer: 'Truck + trailer', hook: 'Hook-lift truck + container', fobu: 'FoBu (IBC)', tankc: 'Tank-container', tank: 'Tank-vehicle' };
 function dgForm(lang) {
-  const r = calc(); if (!r.split || !r.split.ok) return dgPages(lang, r, vehOf(S.veh).t);
+  const r = calc(); if (!r.split || !r.split.ok) return dgPages(lang, r, lang === 'en' ? VEH_EN[vehOf(S.veh).v] : vehOf(S.veh).t);
   const en = lang === 'en';
   return [[r.split.car, en ? 'Truck' : 'Bil'], [r.split.trl, en ? 'Trailer' : 'Släp']].flatMap(([items, n]) => dgPages(lang, { ...r, items, points: clean(items.reduce((a, i) => a + ptsOf(i), 0)), unit: r.points }, n));
 }
@@ -1265,14 +1289,14 @@ function tomName(i, en) {
   return `${i.pk ? fmt(i.pk) + ' × ' : ''}${(en ? ['EMPTY PACKAGING', 'EMPTY RECEPTACLE', 'EMPTY IBC', 'EMPTY LARGE PACKAGING'] : ['TÖMD FÖRPACKNING', 'TÖMT KÄRL', 'TÖMD IBC-BEHÅLLARE', 'TÖMD STORFÖRPACKNING'])[k]}, ${docLab(i.e)}`;
 }
 // Fler uppgifter i godsdeklarationen (5.4.1.1.19, 5.4.1.2). Fälten sparas på varan.
-const DGX = ['kl', 'nuk', 'frm', 'akt', 'kat7', 'ti', 'fis', 'crt', 'a2', 'atg', 'ans', 'gas', 'hall', 'rest', 'p101', 'p101l', 'el1', 'gk', 'prv', 'k41', 'p99'];
+const DGX = ['kl', 'nuk', 'frm', 'akt', 'kat7', 'ti', 'fis', 'crt', 'a2', 'atg', 'ans', 'gas', 'hall', 'rest', 'p101', 'p101l', 'el1', 'gk', 'prv', 'k41', 'p99', 'brg'];
 const isR7 = e => e.c === '7' && !EXC7.includes(e.un);
 const FISS = e => isR7(e) && /FISSILT/.test(e.sv); // versaler: fissilt. "ej fissilt eller undantaget fissilt" är gemener
 const CERT7 = ['2916', '2917', '2919', '2977', '2978', '3323', '3324', '3325', '3326', '3327', '3328', '3329', '3330', '3331', '3332', '3333'];
 const LSA_SCO = ['2913', '3321', '3322', '3324', '3325', '3326']; // LSA-II, LSA-III och SCO (5.4.1.2.5.1 j)
 const is62 = e => e.c === '6.2' && e.un !== '3373'; // UN 3373 följer bara P650 (särbestämmelse 319)
 const isSR = e => /^(31[01]\d|3120|32[23]\d|3240)$/.test(e.un) && (e.cv || []).includes(15); // självreaktiva ämnen och organiska peroxider
-const isKarl = e => e.c === '2' && /^[1-49]/.test(e.cl || '') && vehOf(S.veh).kind !== 'tank'; // gasflaskor och andra tryckkärl (5.4.1.2.2 b)
+const isKarl = e => e.c === '2' && isFlaska(e) && vehOf(S.veh).kind !== 'tank'; // gasflaskor och andra tryckkärl (5.4.1.2.2 b)
 const techOf = e => e.tn || e.un === '1012'; // UN 1012: namnet på gasen (5.4.1.2.2 e)
 const tankGas = i => vehOf(S.veh).kind === 'tank' && i.e.c === '2' && i.e.how !== 'TOM';
 // Tillåtna namn för blandningar (särbestämmelse 581, 582, 583). I tank räcker inte "butan" eller "propan" (583, fotnot a).
@@ -1291,10 +1315,12 @@ function doc7(i, en) {
 }
 // Texter som krävs i vissa fall (5.4.1.2.1 e, 5.4.1.2.2, 5.4.1.2.3, 5.4.1.2.4, 5.4.1.2.5.2).
 const isP99 = e => (pi(e, 'P099') || pi(e, 'IBC99')) && vehOf(S.veh).kind !== 'tank';
+const kanBrg = i => isBrg(i.e) && i.e.how !== 'TOM' && vehOf(S.veh).kind !== 'tank';
 function docX(i, en) {
   const D = '……………', o = [], p52 = i.e.c === '5.2';
   if (i.e.c === '1' && i.p101) o.push(`${en ? 'PACKAGING APPROVED BY THE COMPETENT AUTHORITY OF' : 'FÖRPACKNINGEN ÄR GODKÄND AV BEHÖRIG MYNDIGHET I'} ${i.p101l || D}`);
   if (i.p99 && isP99(i.e)) o.push(en ? 'PACKAGING APPROVED BY THE COMPETENT AUTHORITY' : 'FÖRPACKNINGEN ÄR GODKÄND AV BEHÖRIG MYNDIGHET');
+  if (i.brg && kanBrg(i)) o.push(isFlaska(i.e) ? (en ? 'SALVAGE PRESSURE RECEPTACLE' : 'BÄRGNINGSTRYCKKÄRL') : en ? 'SALVAGE PACKAGING' : 'BÄRGNINGSFÖRPACKNING');
   if (isMix(i)) o.push(`${en ? 'COMPOSITION' : 'SAMMANSÄTTNING'}: ${i.gas || D}`);
   if (isKyld(i) && i.hall !== '-') o.push(`${en ? 'End of holding time' : 'Hålltiden upphör'}: ${i.hall || D}`);
   if (i.k41 && isKarl(i.e)) o.push(en ? 'CARRIAGE IN ACCORDANCE WITH 4.1.6.10' : 'TRANSPORT ENLIGT 4.1.6.10');
@@ -1362,7 +1388,7 @@ function dgPages(lang, r, vehName) {
     if (tomT && tv.kind !== 'tank') return { mark: '', desc: tomName(i, lang === 'en'), net: '', gross: '' };
     const e = i.e, name = (i.avf && !/AVFALL/i.test(e.sv) ? (lang === 'en' ? 'WASTE ' : 'AVFALL ') : '') + (pickName(i, lang) || fullName(e, lang)) + (techOf(e) || (MIXN[e.un] && i.tech) ? ` (${i.tech || '……………'})` : '') + (e.un === '3509' ? ` (${lang === 'en' ? 'WITH RESIDUES OF' : 'MED RESTER AV'} ${restKl(i.rest) || '……'})` : '');
     const pg = /^I{1,3}$/.test(e.pg) ? ', ' + (lang === 'en' ? 'PG ' : 'FG ') + e.pg : '';
-    const desc = `${tomT ? (lang === 'en' ? `EMPTY ${tv.cont ? 'TANK-CONTAINER' : 'TANK-VEHICLE'}, LAST LOAD: ` : `${tv.cont ? 'TÖMD TANKCONTAINER' : 'TÖMT TANKFORDON'}, SENASTE LAST: `) : i.pk ? fmt(i.pk) + ' ' + (i.pkd || (lang === 'en' ? 'packages' : 'kollin')) + ', ' : ''}UN ${e.un} ${name}, ${docLab(e)}${pg}, ${e.tun && e.tun !== '-' ? '(' + e.tun + ')' : '(-)'}${doc7(i, lang === 'en')}${isEnv(i) && !ENV_UN.includes(e.un) ? (lang === 'en' ? ', ENVIRONMENTALLY HAZARDOUS' : ', MILJÖFARLIGT') : ''}${isTank(S.veh) && i.fack ? `, ${lang === 'en' ? 'tank/compartment' : 'tank/tankfack'}: ${i.fack}` : ''}${tempC(e) ? (lang === 'en' ? `, CONTROL TEMPERATURE: ${i.tc || '……'} °C, EMERGENCY TEMPERATURE: ${i.te || '……'} °C` : `, KONTROLLTEMPERATUR ${i.tc || '……'} °C, NÖDLÄGESTEMPERATUR ${i.te || '……'} °C`) : ''}${docSp(i, lang === 'en')}${docX(i, lang === 'en')}`;
+    const desc = `${tomT ? (lang === 'en' ? `EMPTY ${tv.cont ? 'TANK-CONTAINER' : 'TANK-VEHICLE'}, LAST LOAD: ` : `${tv.cont ? 'TÖMD TANKCONTAINER' : 'TÖMT TANKFORDON'}, SENASTE LAST: `) : i.pk ? fmt(i.pk) + ' ' + (i.pkd || (+i.pk === 1 ? (lang === 'en' ? 'package' : 'kolli') : lang === 'en' ? 'packages' : 'kollin')) + ', ' : ''}UN ${e.un} ${name}, ${docLab(e)}${pg}, ${e.tun && e.tun !== '-' ? '(' + e.tun + ')' : '(-)'}${doc7(i, lang === 'en')}${isEnv(i) && !ENV_UN.includes(e.un) ? (lang === 'en' ? ', ENVIRONMENTALLY HAZARDOUS' : ', MILJÖFARLIGT') : ''}${isTank(S.veh) && i.fack ? `, ${lang === 'en' ? 'tank/compartment' : 'tank/tankfack'}: ${i.fack}` : ''}${tempC(e) ? (lang === 'en' ? `, CONTROL TEMPERATURE: ${i.tc || '……'} °C, EMERGENCY TEMPERATURE: ${i.te || '……'} °C` : `, KONTROLLTEMPERATUR ${i.tc || '……'} °C, NÖDLÄGESTEMPERATUR ${i.te || '……'} °C`) : ''}${docSp(i, lang === 'en')}${docX(i, lang === 'en')}`;
     const net = tomT ? '' : !(i.qty > 0) ? (e.un === '3509' ? '' : '…') : e.c === '1' ? `${fmt(i.qty)} kg ${t.nex}` : `${fmt(i.qty)} ${unitShort(i, lang === 'en')}`;
     return { mark: i.name && i.name !== nameOf(e) && i.name !== e.sv ? i.name : '', desc, net, gross: i.gw ? fmt(i.gw) : '' };
   });
@@ -1502,7 +1528,7 @@ function dgMiss(r, lang = 'sv') {
   return m;
 }
 // Avfall (5.4.1.1.3.1), militärt gods förpackat före 1990 (1.6.1.3) och klass 1 förpackat 1990–1996 (1.6.1.4).
-const dgTgl = i => i.e.how ? '' : (l => l.length ? `<div class="chips" style="margin-top:6px">${l.map(([k, n]) => `<button class="${i[k] ? 'on' : ''}" data-act="dgt" data-i="${i.idx}" data-k="${k}">${i[k] ? '☑' : '☐'} ${n}</button>`).join('')}</div>` : '')([...(i.e.c !== '7' ? [['avf', 'Avfall']] : []), ...(S.mode === 'MIL' && i.e.c === '1' ? [['old', 'Förpackat före 1990']] : []), ...(i.e.c === '1' ? [['o96', 'Förpackat 1990–1996'], ['p101', 'Förpackat enligt P101']] : []), ...(isP99(i.e) ? [['p99', 'Förpackningen är godkänd av myndigheten']] : []), ...(isKarl(i.e) ? [['k41', 'Kärlets kontroll har gått ut (4.1.6.10)']] : []), ...(isSR(i.e) ? [...(labelsOf(i.e).includes('1') ? [['el1', 'Myndigheten kräver inte etikett 1']] : []), ['gk', 'Kräver myndighetens godkännande'], ['prv', 'Prov']] : [])]);
+const dgTgl = i => i.e.how ? '' : (l => l.length ? `<div class="chips" style="margin-top:6px">${l.map(([k, n]) => `<button class="${i[k] ? 'on' : ''}" data-act="dgt" data-i="${i.idx}" data-k="${k}">${i[k] ? '☑' : '☐'} ${n}</button>`).join('')}</div>` : '')([...(i.e.c !== '7' ? [['avf', 'Avfall']] : []), ...(S.mode === 'MIL' && i.e.c === '1' ? [['old', 'Förpackat före 1990']] : []), ...(i.e.c === '1' ? [['o96', 'Förpackat 1990–1996'], ['p101', 'Förpackat enligt P101']] : []), ...(isP99(i.e) ? [['p99', 'Förpackningen är godkänd av myndigheten']] : []), ...(kanBrg(i) ? [['brg', isFlaska(i.e) ? 'I bärgningstryckkärl' : 'I bärgningsförpackning']] : []), ...(isKarl(i.e) ? [['k41', 'Kärlets kontroll har gått ut (4.1.6.10)']] : []), ...(isSR(i.e) ? [...(labelsOf(i.e).includes('1') ? [['el1', 'Myndigheten kräver inte etikett 1']] : []), ['gk', 'Kräver myndighetens godkännande'], ['prv', 'Prov']] : [])]);
 function dgSheet(lang = S.dgLang || 'sv') {
   S.dgLang = lang;
   const d = store.get('dg', {}), r = calc();
