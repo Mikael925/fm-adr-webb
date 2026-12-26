@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.14.9';
+const VERSION = '0.15.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -13,15 +13,18 @@ const num = s => parseFloat(String(s).replace(',', '.')) || 0;
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('fmadr.' + k)) ?? d; } catch (e) { return d; } },
   set(k, v) { localStorage.setItem('fmadr.' + k, JSON.stringify(v)); },
+  // Tar bort allt som appen har sparat. Annat på samma webbadress (utan "fmadr.") är kvar.
+  wipe() { Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).filter(k => k.startsWith('fmadr.')).forEach(k => localStorage.removeItem(k)); },
 };
 
 let DB = null, INFO = [];
-const S = {
+const start = () => ({
   tab: Math.min(2, store.get('tab', 0)), q: '', addQ: '',
   items: store.get('items', []), // {id, qty, name, pcs, kgpc}
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
   heavy: store.get('heavy', false), tpl: null, veh: store.get('veh', 'truck'),
-};
+});
+const S = start();
 let AMKAT = [];
 const own = () => [...store.get('own', []), ...AMKAT];
 const save = () => { store.set('items', S.items); store.set('mode', S.mode); store.set('level', S.level); store.set('tab', S.tab); store.set('veh', S.veh); store.set('heavy', S.heavy); };
@@ -1050,6 +1053,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.15.0', d: '2026-12-26', ny: ['Start: läs hur dina uppgifter sparas.', 'Start: knapp som raderar alla dina uppgifter på enheten.'] },
   { v: '0.14.9', d: '2026-12-26', fix: ['Militär: värm fordonet på rätt sätt, och lasta inte heta tältspisar med ammunition.', 'Militär: gasbehållare för kök (UN 2037), plats för uppställning, och kontroll vid fyllning och tömning av tank.', 'Sprängämne, t.ex. UN 0081: handelsnamnet på kollit och i den militära godsdeklarationen.', 'Gods med hög riskpotential: stöldskydd för fordon och last.', 'Hur länge ADR-intyg (5 år) och FM FG 1000 (10 år) gäller.'] },
   { v: '0.14.8', d: '2026-12-26', fix: ['Högst ett släp vid ADR fullt, och ansluten ABS-kabel till tungt släp.', 'Brandsläckare: hel plomb, datum för kontroll, lätt att nå och skydd mot väder.', 'Före lastning: fordonet får inte bli överlastat.', 'Container och tankcontainer: kontrollera att den är godkänd.', 'Godsdeklarationen ska vara i förarhytten. Digital form går bra.'] },
   { v: '0.14.7', d: '2026-12-26', fix: ['Övningskör inte med fordon som kräver ADR-intyg.', 'Godsdeklaration: vilka språk ni behöver utomlands, och stuvningsintyg när lasten ska vidare med båt.', 'Skriftliga instruktioner: på ett språk som alla i besättningen förstår.', 'Bensin i tank från depå: gasåterföring, jordning och skydd mot överfyllning.'] },
@@ -1124,10 +1128,24 @@ function apkBox() {
     <div class="para"><b>OBS</b>• Bara för Android 8 eller senare. iPhone: använd webbappen, se Tips.<br>• Testversion. Appen har samma innehåll som webben.<br>• Om installationen stoppas: ta bort en äldre FM-ADR-app först. Då försvinner mallar och listor i den.<br>• Tryck på Uppdatera i appen för att få webbens senaste version. Ibland behövs en ny fil härifrån.</div></div></details>`;
 }
 
+// Så sparas uppgifterna. Ändra texten om appen börjar spara eller skicka något nytt.
+function privBox() {
+  return `<details class="grp"><summary>🔒 Så sparas dina uppgifter</summary><div>
+    <div class="para"><b>Bara på din enhet</b>Det du skriver sparas i webbläsaren eller appen på den här enheten. FM-ADR skickar det inte till någon server.</div>
+    <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
+    <div class="para"><b>Så länge finns uppgifterna kvar</b>Tills du ändrar eller raderar dem, tömmer webbläsarens data eller tar bort appen. Safari kan radera dem om du inte öppnar sidan på en vecka. Lägg därför till appen på hemskärmen, se Tips.</div>
+    <div class="para"><b>Andra kan se dem</b>Alla som använder samma enhet kan öppna appen och se uppgifterna. Radera dem innan du lämnar ifrån dig enheten.</div>
+    <div class="para"><b>PDF</b>En PDF som du sparar eller delar är en egen fil. Den raderas inte av knappen här.</div>${window.FmAndroid ? `
+    <div class="para"><b>Kopior i Android-appen</b>Appen behåller en kopia av varje PDF som du har gjort. Den kan också ha kvar mallar och egen lista från en version före 0.6.0. Knappen här raderar inte kopiorna. Ta bort appen från telefonen för att radera dem.</div>` : ''}
+    <div class="para"><b>Cookies och statistik</b>FM-ADR har inga cookies, ingen statistik och ingen reklam.</div>
+    <div class="para"><b>GitHub</b>Sidan och nya versioner hämtas från GitHub. GitHub sparar besökarens IP-adress av säkerhetsskäl.${src('GitHub Docs, What is GitHub Pages?')}</div>
+    <button class="big" data-act="wipe">Radera alla mina uppgifter</button></div></details>`;
+}
+
 function infoBody() {
   return `<details class="grp"><summary>📘 ADR-info</summary><div>` + INFO.map(s => `<details><summary>${esc(s.title)}</summary><div>${s.paras.map(p => `<div class="para"><b>${esc(p.t)}</b>${esc(p.x)}${src(p.s)}</div>`).join('')}</div></details>`).join('') + `</div></details>`
     + `<details class="grp"><summary>📚 Böcker</summary><div><p class="muted">Officiella källor. Öppnas på internet.</p>` + BOOKS.map(b => `<a class="hit btn" href="${b[2]}" target="_blank" rel="noopener" style="text-decoration:none"><b>${esc(b[0])}</b><br><span class="muted">${esc(b[1])}</span></a>`).join('') + `</div></details>`
-    + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}<br><b class="${expired() ? 'no' : ''}">${esc(expired() ? `${DB.rules} gäller inte längre. Använd inte poäng och data i appen.` : `${DB.rules}${DB.validTo ? ` får användas till och med ${DB.validTo}` : ''}. ${DB.validNote || ''}`)}</b><br><br>Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
+    + privBox() + `<h2>Om</h2><div class="card muted">FM-ADR webb v${VERSION}. ${esc(DB.edition)}<br><b class="${expired() ? 'no' : ''}">${esc(expired() ? `${DB.rules} gäller inte längre. Använd inte poäng och data i appen.` : `${DB.rules}${DB.validTo ? ` får användas till och med ${DB.validTo}` : ''}. ${DB.validNote || ''}`)}</b><br><br>Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.<br><br><button class="small" data-act="light">Ljust / mörkt läge</button> <button class="small" data-act="upd">Uppdatera appen</button></div><p class="src" style="text-align:center;margin:16px 0">Skapad av Johan Rosenhed</p>`;
 }
 
 function seg(name, opts, cur) { return `<div class="seg">${opts.map(([v, t]) => `<button data-act="${name}" data-v="${v}" class="${v === cur ? 'on' : ''}">${t}</button>`).join('')}</div>`; }
@@ -1705,6 +1723,7 @@ document.addEventListener('click', ev => {
     case 'dghall': if (it.hall === '-') delete it.hall; else it.hall = '-'; save(); dgSheet(); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': sumPdf(); break;
+    case 'wipe': if (confirm('Radera alla dina uppgifter på den här enheten?\n\nLast, mallar, egen lista, godsdeklaration, underskrift och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
 });
@@ -1793,6 +1812,9 @@ function render() {
   $('#tabs').innerHTML = navBar();
   $('#view').innerHTML = (DB.app !== VERSION ? `<div class="card bad"><b class="no">Använd inte appen nu.</b> Appen (${esc(VERSION)}) och regeldata (${esc(DB.app || 'gammal')}) har olika version. Vänta 10 minuter och tryck på Uppdatera.<button class="big" data-act="upd">Uppdatera appen</button></div>` : '') + [viewSearch, viewRakna, viewSummary][S.tab]();
 }
+
+// Raderat i en annan flik: ladda om, så att den här fliken inte sparar de gamla uppgifterna igen.
+window.addEventListener?.('storage', e => { if (e.key?.startsWith('fmadr.') && e.newValue === null) location.reload(); });
 
 (async function init() {
   if (store.get('light', false)) document.body.classList.add('light');

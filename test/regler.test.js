@@ -6,7 +6,7 @@ async function app() {
   const mem = {}, el = () => ({ style: {}, classList: { add() {}, remove() {}, contains() {}, toggle() {} }, remove() {}, innerHTML: '' }), els = {};
   const ctx = vm.createContext({
     console, TextDecoder, setTimeout: () => 0, clearTimeout() {}, navigator: { userAgent: 'test' }, location: {}, window: { scrollTo() {} },
-    localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } },
+    localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; }, key: i => Object.keys(mem)[i] ?? null, get length() { return Object.keys(mem).length; } },
     document: { body: { ...el(), appendChild() {} }, querySelector: s => (els[s] ??= el()), querySelectorAll: () => [], createElement: el, addEventListener() {} },
     fetch: async f => ({ ok: true, json: async () => JSON.parse(read(f)), text: async () => read(f) }),
   });
@@ -781,4 +781,11 @@ test('Militärt: uppvärmning, heta föremål, engångsbehållare, uppställning
   const d = doc(run, [['0081', '', 5, { hn: 'Testdeg 1' }]], 'truck', 'MIL'); assert.match(d.sv, /HANDELSNAMN: Testdeg 1/); assert.match(run(`dgForm('en').flat().map(o => o.t || '').join(' ')`), /TRADE NAME: Testdeg 1/); assert.doesNotMatch(run(`dgMiss(calc()).join('|')`), /handelsnamn/i); assert.doesNotMatch(q(A), /handelsnamnet/);
   const S = /Stöldskydd för fordon och last/; assert.match(q(A.map(() => ['0081', '', 5]), 'FULL', 'truck', 'CIV'), S); assert.match(q([['0081', '', 5]], 'VALUE', 'truck', 'CIV'), S); assert.match(q([['0081', '', 5]]), /larm och system för övervakning/); assert.doesNotMatch(q([['0081', '', 5]], 'VALUE'), S); assert.match(q([['1017', '', 5]]), S); assert.doesNotMatch(q([['1202', '', 5]]), S);
   assert.match(q([['1202', '', 5]], 'VALUE'), /gäller i 10 år/); assert.match(k, /gäller i 5 år\. Ta också med militärt förarbevis/); assert.match(q([['1202', '', 5]], 'FULL', 'truck', 'CIV'), /Det gäller i 5 år\. \[/);
+});
+test('Radera alla uppgifter: allt med fmadr. tas bort, annat är kvar', async () => {
+  const run = await app();
+  run(`localStorage.setItem('annat', '1'); last('CIV','FULL',[['1202','',10]]); save(); store.set('tpl', [1]); store.set('own', [1]); store.set('dg', { a: 1 }); store.set('dgsig', { s21: 1 }); store.set('light', true); store.wipe(); Object.assign(S, start())`);
+  assert.equal(run('localStorage.length'), 1);
+  assert.equal(run(`localStorage.getItem('annat')`), '1');
+  assert.equal(run('S.items.length + S.mode + S.level + S.veh'), '0MILVALUEtruck');
 });
