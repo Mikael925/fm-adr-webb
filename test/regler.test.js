@@ -632,6 +632,7 @@ test('Godsdeklaration klass 7: alla uppgifter (5.4.1.2.5)', async () => {
   const run = await app(); let d = doc(run, [['2915', '', 5]]);
   for (const w of ['radionuklid', 'fysikalisk', 'aktivitet i Bq', 'kategori', 'transportindex', 'komplett last', 'åtgärder']) assert.ok(d.miss.includes(w), w);
   assert.doesNotMatch(d.miss, /certifikat|A2|CSI/);
+  assert.match(doc(run, [['2978', '', 5]]).miss, /certifikat/); // 5.1.5.2.1 a iv
   const f = { st: 'S', nuk: 'Ir-192', frm: 'fast metall', akt: '500 GBq', kat7: 'III-GUL', ti: '1,2', kl: 'ja', atg: 'Inga särskilda åtgärder', pk: 1, pkd: 'låda' };
   d = doc(run, [['2915', '', 5, f]]);
   assert.doesNotMatch(d.miss, /5\.4\.1\.2\.5/);
@@ -654,7 +655,12 @@ test('Godsdeklaration: klass 6.2, gas i tank, UN 3509, P101, självreaktiva ämn
   assert.match(M([['1977', '', 5]], 'tankc'), /hålltiden/); assert.doesNotMatch(M([['1977', '', 5]], 'tank'), /hålltiden/); assert.doesNotMatch(M([['1977', '', 5]]), /hålltiden/);
   assert.match(doc(run, [['1977', '', 5, { hall: '24/01/2027' }]], 'tankc').sv, /Hålltiden upphör: 24\/01\/2027/); assert.doesNotMatch(doc(run, [['1977', '', 5, { hall: '-' }]], 'tankc').sv + M([['1977', '', 5, { hall: '-' }]], 'tankc'), /ålltiden/);
   assert.match(M([['3161', '', 5]], 'tank'), /sammansättningen/); assert.doesNotMatch(M([['3161', '', 5]]), /sammansättningen/); assert.doesNotMatch(M([['1978', '', 5]], 'tank'), /sammansättningen/);
-  assert.match(M([['1965', '', 5]], 'tank'), /sammansättningen/); assert.doesNotMatch(M([['1965', '', 5, { tech: 'Blandning A0' }]], 'tank'), /sammansättningen/); assert.doesNotMatch(M([['1965', '', 5, { tech: 'Propan' }]], 'tank'), /sammansättningen/);
+  assert.match(M([['1965', '', 5]], 'tank'), /sammansättningen/); assert.doesNotMatch(M([['1965', '', 5, { tech: 'Blandning A0' }]], 'tank'), /sammansättningen/); 
+  // I tank gäller bara de tillåtna namnen (581, 582, 583). "Propan" och "butan" är bara komplement (583, fotnot a).
+  for (const [un, tech, ok] of [['1965', 'Propan', 0], ['1965', 'Butan', 0], ['1965', 'Blandning C, propan', 1], ['1965', 'blandning a01', 1], ['1965', 'mixture B2', 1], ['1965', 'Blandning F1', 0], ['1965', 'Blandning A3', 0], ['1965', 'Blandning av propan', 0], ['1965', 'C', 0], ['1078', 'R 134a i form a', 0], ['1078', 'Blandning F2', 1], ['1078', 'Blandning C', 0], ['1078', 'blandning', 0]])
+    (ok ? assert.doesNotMatch : assert.match)(M([[un, '', 5, { tech }]], 'tank'), /sammansättningen/, `${un} ${tech}`);
+  assert.match(M([['1060', '', 5]], 'tank'), /sammansättningen/);
+  assert.doesNotMatch(M([['1060', '', 5, { tech: 'Blandning P1' }]], 'tank'), /sammansättningen/); assert.match(doc(run, [['1060', '', 5, { tech: 'Blandning P1' }]], 'tank').sv, /\(Blandning P1\)/);
   assert.match(M([['1012', '', 5]]), /namnet på gasen/); assert.match(doc(run, [['1012', '', 5, { tech: '1-buten' }]]).sv, /BUTEN \(1-buten\)/);
   let d = doc(run, [['3509', '', 0]]); assert.equal(d.stop, ''); assert.match(d.miss, /klasserna för resterna/);
   assert.match(doc(run, [['3509', '', 0, { rest: '6.1 och 3, 4.1' }]]).sv, /\(MED RESTER AV 3, 4\.1, 6\.1\), 9/);
