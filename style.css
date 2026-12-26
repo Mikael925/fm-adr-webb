@@ -65,3 +65,5 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 /* Förbjudet fordon: röd knapp (inte bara färg, även text) */
 .seg button.forb,.ctl .row2 button.forb{background:#7f1d1d;color:#fff;border:2px solid #ef4444}.seg button.forb.on,.ctl .row2 button.forb.on{background:#b91c1c;color:#fff;border-color:#fff}
 .seg button.forb small{display:block;font-size:12px;font-weight:700}.chips.env{flex-wrap:wrap}.chips.env button{min-height:48px;height:48px;font-size:14px;border-radius:12px}
+/* Versionen på Start är en knapp som öppnar versionshistoriken */
+button.tb{background:none;min-height:48px}.hist{margin:4px 0 0;padding-left:20px}.hist li{margin:4px 0}

@@ -98,6 +98,17 @@ test('Regelversion och slutdatum kommer från datafilen', async () => {
 test('Version är samma i app.js och sw.js', () => {
   assert.equal(read('app.js').match(/VERSION = '([^']+)'/)[1], read('sw.js').match(/fmadr-v([\d.]+)/)[1]);
 });
+test('Versionshistorik: varje version har en rad, nyast först', async () => {
+  const run = await app(), h = JSON.parse(run('JSON.stringify(HISTORIK)')), num = v => v.split('.').reduce((a, x) => a * 1000 + +x, 0);
+  assert.equal(h[0].v, run('VERSION'), 'Lägg en rad överst i HISTORIK i app.js');
+  h.forEach((x, i) => {
+    assert.match(x.d, /^\d{4}-\d\d-\d\d$/); assert.ok([...(x.ny || []), ...(x.fix || [])].length, x.v);
+    if (i) { assert.ok(num(x.v) < num(h[i - 1].v), x.v); assert.ok(x.d <= h[i - 1].d, x.v); }
+  });
+  assert.match(run('viewSearch()'), /data-act="hist"/);
+  run('histSheet()'); const html = run(`$('#sheet-body').innerHTML`);
+  for (const x of h) assert.ok(html.includes(`v${x.v} <span`), x.v);
+});
 test('ADR-S 2027: nya och ändrade UN-nummer', async () => {
   const run = await app(), row = (un, pg) => JSON.parse(run(`JSON.stringify(DB.rows.find(e => e.un === '${un}' && e.pg === '${pg}') || null)`));
   assert.equal(run('DB.rules'), 'ADR-S 2027');

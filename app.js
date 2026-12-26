@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.13.0';
+const VERSION = '0.14.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -825,9 +825,37 @@ const NOD = [
     ['D12 och F32', 'D12: påbjuden körriktning för fordon med farligt gods. F32: rekommenderad väg för farligt gods.', 'Vägmärkesförordningen (2007:90)']]],
 ];
 
+// Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
+// v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
+const HISTORIK = [
+  { v: '0.14.0', d: '2026-12-26', ny: ['Versionshistorik: tryck på versionen på Start för att se vad som är uppdaterat.'] },
+  { v: '0.13.0', d: '2026-12-26', ny: ['Begränsad mängd (LQ) och reducerad mängd (EQ).', 'Tömda, ej rengjorda förpackningar.', 'Krav för passagerare, gas i täckt fordon och livsmedel.', 'Certifikat för EX-, FL- och AT-fordon.', 'Parkeringsbroms, öppna inte kollin, lampa utan gnistor.', 'Klass 1: allmän plats och 50 meter.', 'Täckt fordon och lastning av gasflaskor.', 'Fyllnadsgrad i tank.', 'Fler uppgifter i handlingar, t.ex. fyrverkerier, avfall och overpack.'] },
+  { v: '0.12.3', d: '2026-12-26', fix: ['UN 2211 och 3314 får inte lastas med klass 1, utom 1.4S.', 'Litium- och natriumjonbatterier: appen frågar om batteriet är skadat.', 'Fordon och maskiner som last följer sina egna regler (särbestämmelse 363 och 666).', 'Godsdeklaration för tank visar särbestämmelse 640.', 'Påminnelse när ämnet kräver tillstånd från myndighet.', 'UN 3316: du väljer förpackningsgrupp.', 'UN 2211 och 3314: rätt märkning av kollin.'] },
+  { v: '0.12.2', d: '2026-12-26', fix: ['Torris (UN 1845): kraven visas alltid.', 'Godsdeklaration i PDF: text hamnar inte utanför sidan, och tecken skrivs rätt.', 'Minst 2 brandsläckare vid ADR fullt.', 'Märke för förhöjd temperatur på tank.', 'UN 3359: bara reglerna för gasbehandlade enheter gäller när inget annat farligt gods finns.', 'Uppställt släp och växelflak behåller skyltar och märken.', 'Kontroll- och nödlägestemperatur i godsdeklarationen.', 'UN 0190 utan klass visas som saknad uppgift.', 'Civil, högst 1000 poäng: rätt text om utbildning.'] },
+  { v: '0.12.1', d: '2026-12-25', ny: ['Ny Android-app (v0.6.1) med samma innehåll som webben.'], fix: ['Rätt text om hur Android-appen uppdateras.'] },
+  { v: '0.12.0', d: '2026-12-25', ny: ['Förbjudet fordon och förbjuden tank visas i rött och stoppar godsdeklarationen.', 'Krav vid ADR fullt: övervakning, tunnelkod för hela lasten, utrustning och förarbehörighet.', 'Godsdeklaration: välj officiellt namn, tekniskt namn och tankfack. Saknade uppgifter visas i en lista.', 'Sök på fler handelsnamn och på klass, t.ex. "klass 3".'], fix: ['Poäng räknas i liter eller kg enligt ADR-S 1.1.3.6.3.', 'FoBu räknas som IBC, inte som tank.', 'Skyltar, märken och storetiketter på fordonet.', 'Val av fordon sparas.', 'Import av egen lista: tusental, citattecken och å, ä, ö läses rätt. Tvetydig vikt räknas som okänd.', 'Uppdatera byter alla filer samtidigt. Gamla och nya regler blandas inte.'] },
+  { v: '0.11.0', d: '2026-12-25', ny: ['Regler och tabell A enligt ADR-S 2027.', 'Nya UN 3561–3564. UN 2941 är borttaget.', 'Civil: faktor 20 får användas till och med 2030-12-31. Sedan räknar appen med faktor 50.', 'Nya krav för skriftliga instruktioner och för skyltar på batterier.'], fix: ['10 farlighetsnummer, tunnelkoden för UN 2900 och namnet på UN 3477.'] },
+  { v: '0.10.0', d: '2026-12-25', ny: ['Ladda ner Android-appen (APK) från Start.'] },
+  { v: '0.9.3', d: '2026-12-25', ny: ['Appen visar regelversion och slutdatum.'], fix: ['Små vikter visas inte längre som 0 kg.', 'Artikel utan vikt får tom mängd, inte 1 kg.', 'Klass som inte finns i tabell A: du väljer rad.', 'UN 2810 och 2927 stoppas som värdeberäknad mängd i Militär.', 'Förbjudet gods stoppas på alla nivåer.', 'Underskriften tas bort när last eller uppgifter ändras.', 'Krav vid värdeberäknad mängd enligt SäkI 13.', 'Civil: faktor 20, 1.4S, UN 0190 och IBC.', '5 orimliga vikter i AMKAT är borttagna.', 'Större knappar.'] },
+  { v: '0.9.2', d: '2026-12-08', ny: ['Vid nödläge på Start.', 'Tips om att använda appen utan internet.'] },
+  { v: '0.9.1', d: '2026-12-08', ny: ['Räkna: tydligare val för Militär, Civil, nivå och fordon.'] },
+  { v: '0.9.0', d: '2026-12-08', ny: ['Räkna: mindre knappar för val.'], fix: ['Uppdatera hämtar alltid de senaste filerna.'] },
+  { v: '0.8.0', d: '2026-12-08', ny: ['Start: sök och ADR-info i samma flik.', 'Meny med Bakåt och Nästa.', 'Ny ordning i Räkna och Sammanfattning.'] },
+  { v: '0.7.0', d: '2026-12-08', ny: ['Skriv under godsdeklarationen med fingret.', 'Se formuläret innan du sparar.', 'Officiella engelska namn i engelsk godsdeklaration.'] },
+  { v: '0.6.5', d: '2026-12-08', ny: ['Knappen Uppdatera.'], fix: ['Appen fungerar utan internet och hittar nya versioner.'] },
+  { v: '0.6.3', d: '2026-12-08', ny: ['Samlastning enligt ADR-S 7.5.2.', 'Välj fordon och se var skyltar och storetiketter sitter.', 'Gränser för EX/II och EX/III.', 'Godsdeklaration på svenska och engelska, som PDF.', 'Mallar: varning vid byte, och + för att lägga till.'], fix: ['Klass 1: den farligaste underklassen gäller för hela lasten.'] },
+  { v: '0.5.1', d: '2026-12-08', ny: ['AMKAT-listan finns i appen.', 'Tips på Start.'], fix: ['Svenska namn i tabell A i stället för finska.'] },
+  { v: '0.5.0', d: '2026-12-06', ny: ['Första versionen på webben. Fungerar utan internet.'] },
+];
+function histSheet() {
+  const list = (t, l) => l ? `<div class="para"><b>${t}</b><ul class="hist">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  sheet(`<h2>Versionshistorik</h2><p class="muted">Du har v${VERSION}. Tryck på en version för att se vad som är uppdaterat.</p>`
+    + HISTORIK.map((h, i) => `<details class="sub"${i ? '' : ' open'}><summary>v${esc(h.v)} <span class="muted">${esc(h.d)}</span></summary><div>${list('Nytt', h.ny)}${list('Rättat', h.fix)}</div></details>`).join(''));
+}
+
 function viewSearch() {
   const q = S.q;
-  let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
+  let h = `<h1>FM-ADR<span class="sp"></span><button class="tb" data-act="hist" aria-label="Versionshistorik, v${VERSION} Testbuild">v${VERSION} · Testbuild ▾</button><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
   <input type="search" id="q" aria-label="Sök" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Vid nödläge</b><div class="nod">${NOD.map((n, i) => `<button data-act="nod" data-i="${i}">${n[0]} ${n[1]}</button>`).join('')}</div></div>
@@ -1346,6 +1374,7 @@ document.addEventListener('click', ev => {
     case 'tplload': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t && S.items.length && !confirm(`Ladda mallen "${t.name}"?\n\nDin nuvarande last (${S.items.length} artiklar) tas bort.\n\nTryck + i stället för att lägga till mallen.`)) break; if (t) { S.items = JSON.parse(JSON.stringify(t.items)); S.tpl = t.name; save(); } closeSheet(); render(); break; }
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
+    case 'hist': histSheet(); break;
     case 'close': closeSheet(); break;
     case 'menu': menuSheet(); break;
     case 'go2': case 'go3': closeSheet(); S.tab = b.dataset.act === 'go2' ? 1 : 2; save(); render(); window.scrollTo(0, 0); break;

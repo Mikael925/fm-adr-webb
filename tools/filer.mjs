@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url)), read = f => readFileSync(root + f);
 const version = String(read('app.js')).match(/VERSION = '([^']+)'/)[1], sw = String(read('sw.js')), sha = b => createHash('sha256').update(b).digest('hex');
 if (sw.match(/fmadr-v([\d.]+)/)[1] !== version) throw new Error('VERSION i app.js och CACHE i sw.js är olika');
+if (String(read('app.js')).match(/HISTORIK = \[\s*\{ v: '([^']+)'/)?.[1] !== version) throw new Error(`Versionshistoriken saknar v${version}. Lägg en rad överst i HISTORIK i app.js`);
 
 const adr = String(read('data/adr.json')), ny = adr.replace(/^\{("app":"[^"]*",)?/, `{"app":"${version}",`);
 if (ny !== adr) writeFileSync(root + 'data/adr.json', ny);
