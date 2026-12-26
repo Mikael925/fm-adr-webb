@@ -9,7 +9,7 @@ v = V-koder (V nedan, kolumn 16, ADR-S 7.2.4). cv = CV-koder (CV nedan, kolumn 1
 bk = 1: får köras i bulk (BK i kolumn 10 eller VC i kolumn 17, ADR-S 7.3). vt = fordon för tank i kolumn 14: FL, AT eller EX/III (ADR-S 7.4.2).
 pi = regler för förpackning och IBC som föraren eller lastaren behöver (PI nedan, kolumn 8 och 9a, ADR-S 4.1.4). P410 är bara med för förpackningsgrupp II där säckar är tillåtna (fotnot c).
 tu = TU-koder för ADR-tank (TU nedan, kolumn 13, ADR-S 4.3.5), bara när tk har A. TU9 och TU43 är undantag och är inte med. TU17 och TU40: se tk.
-sp = särbestämmelser i kolumn 6 om tillstånd från myndighet (SP nedan, ADR-S 3.3). x = bokstaven i särbestämmelse 640X (kolumn 6).
+sp = särbestämmelser i kolumn 6 om tillstånd från myndighet, och 354 = giftigt vid inandning (SP nedan, ADR-S 3.3). x = bokstaven i särbestämmelse 640X (kolumn 6).
 Kör: python3 tools/tank.py tabell.xlsx data/adr.json   (kräver openpyxl)"""
 import json, re, sys
 import openpyxl
@@ -60,7 +60,7 @@ V = (1, 2, 3, 5, 10, 11, 12, 13, 14, 15)
 CV = (1, 2, 9, 10, 11, 12, 13, 14, 15, 21, 22, 23, 24, 25, 26, 27, 28, 29, 34, 35, 36, 37)
 TU = (1, 2, 3, 4, 6, 7, 8, 11, 12, 13, 14, 15, 16, 18, 19, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 39, 41, 42)
 PI = ('BB2', 'BB4', 'B7', 'B8', 'B15', 'PP81', 'PP37', 'PP38', 'P099', 'IBC99', 'P801')
-SP = (16, 178, 250, 266, 272, 278, 288, 311, 356, 645)
+SP = (16, 178, 250, 266, 272, 278, 288, 311, 354, 356, 645)
 
 
 def sarb(r):
