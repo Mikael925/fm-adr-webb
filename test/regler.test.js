@@ -361,7 +361,7 @@ test('Gods med hög riskpotential (ADR-S tabell 1.10.3.1.2, 1.10.4)', async () =
   assert.equal(hr(`[['1203','',2000],['1170','II',2000]]`, true), '1203,1170'); assert.equal(hr(`[['1017','',20]]`, true), ''); assert.equal(hr(`[['1017','',21]]`, true), '1017');
   const A = "[['0081','',1]]", mv = req(run, 'MIL', 'VALUE', A), cv = req(run, 'CIV', 'VALUE', A);
   assert.match(mv, /kräver inte skyddsplan[^]*kap 1 mom 47/); assert.doesNotMatch(mv, /Skyddsplan krävs|Id-handling/); assert.match(req(run, 'MIL', 'FULL', A), /Skyddsplan krävs/);
-  assert.match(cv, /Skyddsplan krävs[^]*1\.1\.3\.6\.2/); assert.match(cv, /Id-handling/); assert.doesNotMatch(cv, /8\.1\.2\.1/);
+  assert.match(cv, /Skyddsplan krävs[^]*1\.1\.3\.6\.2/); assert.match(cv, /Id-handling/); assert.doesNotMatch(cv, /8\.1\.2\.1 \(d\)/);
   assert.doesNotMatch(req(run, 'CIV', 'VALUE', "[['0012','',1]]"), /Id-handling|Skyddsplan/); assert.match(req(run, 'CIV', 'FULL', "[['2915','',1]]"), /3000 A2/);
 });
 test('Bara gods utanför ADR, och undantagna kollin i klass 7: inga skyltar eller intyg', async () => {
@@ -750,4 +750,14 @@ test('Övningskörning, språk, stuvningsintyg och bensin från depå (bilaga S 
   assert.doesNotMatch(doc(run, [['2908', '', 5]]).req, O); assert.doesNotMatch(run(`S.level='VALUE';S.mode='CIV';calc().req.map(q => q.t).join('|')`), O);
   assert.match(doc(run, [['1203', '', 5]], 'tankc').req, G); for (const [un, v, x] of [['1203', 'truck'], ['1203', 'fobu'], ['1202', 'tank'], ['1203', 'tank', { how: 'TOM' }]]) assert.doesNotMatch(doc(run, [[un, '', 5, x || {}]], v).req, G, un + v);
   for (const v of ['truck', 'hook', 'fobu']) { doc(run, [['1202', '', 5]], v); assert.match(run('dgNote()'), B, v); } for (const v of ['tank', 'tankc']) { doc(run, [['1202', '', 5]], v); const d = run('dgNote()'); assert.doesNotMatch(d, B, v); assert.match(d, /Utomlands: ta med både/); }
+});
+test('Släp, brandsläckare, vikt, container och godsdeklaration i hytten (8.1.1, 8.1.4, 8.3.8, 7.1.3, 8.1.2.1)', async () => {
+  const run = await app(), q = (l, v, m, un = '1202') => { doc(run, [[un, '', 5]], v, m); return run(`S.level='${l}';calc().req.map(q => q.t + ' [' + q.s).join('|')`); };
+  for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) {
+    const r = q(l, 'truck', m); assert.match(r, /Brandsläckare: hel plomb.*8\.1\.4\.5/, m + l); assert.match(r, /Godsdeklaration \(transportdokument\) i förarhytten/, m + l); assert.match(r, /får inte bli överlastat/, m + l);
+    (l === 'FULL' ? assert.match : assert.doesNotMatch)(r, /högst ett släp/, m + l); (m === 'MIL' ? assert.match : assert.doesNotMatch)(r, /Kontrollerad inom 1 år/, m + l); (m === 'MIL' || l === 'FULL' ? assert.match : assert.doesNotMatch)(r, /ska kunna använda den/, m + l);
+  }
+  const s = q('SPECIAL', 'truck', 'MIL'); assert.match(s, /Transportdokument \(fraktsedel/); assert.match(s, /Brandsläckare: hel plomb[^|]*\[SäkI 13 kap 2 mom 40\|/); assert.doesNotMatch(s, /förarhytten|överlastat/);
+  assert.match(q('FULL', 'truck', 'CIV', '2908'), /Transportdokument \(fraktsedel.*högst ett släp/);
+  for (const v of ['hook', 'tankc']) assert.match(q('FULL', v, 'CIV'), /ontainern ska vara godkänd enligt CSC/, v); for (const v of ['truck', 'tank', 'fobu']) assert.doesNotMatch(q('FULL', v, 'CIV'), /CSC/, v);
 });

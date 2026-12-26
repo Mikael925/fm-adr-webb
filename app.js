@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.14.7';
+const VERSION = '0.14.8';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -158,10 +158,13 @@ function calc() {
   if (items.length) {
     if (!tankV) R(exc ? 'Märk alla kolli med UN-nummer och avsändarens eller mottagarens namn och adress. Bruttovikt om den är över 50 kg.' : 'Märk och etikettera alla kolli (UN-nummer + etiketter).', exc ? 'ADR-S 5.1.5.4.1' : 'ADR-S 5.2');
     if (!tankV) R('Lastsäkra alla kolli.', exc ? 'ADR-S 7.5.11 CV33 (3.1)' : 'ADR-S 7.5.7'); else if (veh.cont) R('Lastsäkra tankcontainern på fordonet.', 'ADR-S 7.5.7.4');
-    R('Transportdokument (fraktsedel / lastlista) med i fordonet.', exc ? 'ADR-S 5.1.5.4.2' : 'ADR-S 5.4.1');
+    if (exc || !adr.length || level === 'SPECIAL') R('Transportdokument (fraktsedel / lastlista) med i fordonet.', exc ? 'ADR-S 5.1.5.4.2' : 'ADR-S 5.4.1');
+    else R('Godsdeklaration (transportdokument) i förarhytten. Digital form går bra om den är lika lätt att komma åt som papper.', (mil ? 'SäkI 13 kap 1 mom 40, ' : '') + 'ADR-S 5.4.1, 5.4.0.2, 8.1.2.1 (a)');
   }
+  const slack = () => R(`Brandsläckare: hel plomb, och datum för nästa kontroll får inte ha gått ut.${mil ? ' Kontrollerad inom 1 år.' : ''} Lätt att nå och skyddad mot väder.${mil || level === 'FULL' ? ' Alla i besättningen ska kunna använda den.' : ''}`, [mil && 'SäkI 13 kap 2 mom 40', level !== 'SPECIAL' && 'ADR-S 8.1.4.4, 8.1.4.5' + (level === 'FULL' ? ', 8.3.2' : '')].filter(Boolean).join(', '));
   if (level !== 'FULL') {
-    R('Minst 1 brandsläckare, 2 kg pulver, med plomb och kontrolldatum.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 40' : 'ADR-S 1.1.3.6.2, 8.1.4.2');
+    R('Minst 1 brandsläckare, 2 kg pulver.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 40' : 'ADR-S 1.1.3.6.2, 8.1.4.2');
+    slack();
     if (!lvlOver) R('Inga orange skyltar på fordonet.', mil ? 'SäkI 13 kap 1 mom 44' : 'ADR-S 1.1.3.6.2');
     if (mil) R('Föraren: minst utbildning för värdeberäknad mängd. Ta med bevis: förarbevis med "FM FG 1000" eller utbildningsintyg.', 'SäkI 13 kap 1 mom 17, 19, 44');
     else R('Föraren: utbildning för farligt gods efter sitt ansvar och sina uppgifter. ADR-intyg krävs inte.', 'ADR-S 1.3.1, 1.3.2, 8.2.3');
@@ -173,6 +176,7 @@ function calc() {
   } else {
     if (!exc) R('Orange skylt fram och bak (reflekterande).', mil ? 'SäkI 13 kap 2 mom 43' : 'ADR-S 5.3.2');
     R('Minst 2 brandsläckare med pulver. ' + (S.heavy ? 'Totalt minst 12 kg, varav en på minst 6 kg.' : 'Totalvikt högst 3,5 t: totalt minst 4 kg. 3,5–7,5 t: totalt minst 8 kg, varav en på minst 6 kg.') + ' Varje släckare minst 2 kg.', (mil ? 'SäkI 13 kap 2 mom 40, ' : '') + 'ADR-S 8.1.4.1');
+    slack();
     R('Utrustning: 1 stoppklots per fordon, 2 varningsanordningar. Per person: varselväst, ficklampa, skyddshandskar, ögonskydd.', mil ? 'SäkI 13 kap 2 mom 41, ADR-S 8.1.5.2' : 'ADR-S 8.1.5.2');
     const labs = i => { const l = labelsOf(i.e); return l.length ? l : [i.e.c]; }, has = (...x) => adr.some(i => labs(i).some(l => x.includes(l.replace(/^9A$/, '9'))));
     if (adr.some(i => labs(i).some(l => !['1', '1.4', '1.5', '1.6', '2.1', '2.2', '2.3'].includes(l)))) R('Vätska för ögonsköljning.', mil ? 'SäkI 13 kap 2 mom 41, ADR-S 8.1.5.2' : 'ADR-S 8.1.5.2');
@@ -297,7 +301,8 @@ const KLICK = 'Klickad eller skadad ammunition: lasta den inte som vanlig ammuni
 // Kontroll före lastning: handlingar, fordon, tank, IBC och kollin.
 function kontrollReq(items, veh, mil) {
   const out = [], P = (t, s) => out.push([t, s]), m = (mom, s) => (mil ? `SäkI 13 kap 1 mom ${mom}, ` : '') + s, full = items.some(i => i.e.how !== 'TOM');
-  P(`Före lastning: kontrollera handlingarna, fordonet${veh.cont ? ', containern' : ''} och utrustningen. ${veh.kind === 'tank' ? 'Titta efter skador och läckage.' : `Titta på ${veh.cont ? 'containern' : 'fordonet'} både invändigt och utvändigt: inga skador och inga rester som kan reagera med lasten.`} Är något fel: lasta inte.`, 'ADR-S 7.5.1.2, 1.4.2.2.1');
+  P(`Före lastning: kontrollera handlingarna, fordonet${veh.cont ? ', containern' : ''} och utrustningen. ${veh.kind === 'tank' ? 'Titta efter skador och läckage.' : `Titta på ${veh.cont ? 'containern' : 'fordonet'} både invändigt och utvändigt: inga skador och inga rester som kan reagera med lasten.`} Fordonet får inte bli överlastat. Är något fel: lasta inte.`, 'ADR-S 7.5.1.2, 1.4.2.2.1');
+  if (veh.cont) P(`${veh.kind === 'tank' ? 'Tankcontainern' : 'Containern'} ska vara godkänd enligt CSC eller UIC, om de reglerna gäller den. En container som är godkänd enligt CSC har en skylt.`, 'ADR-S 7.1.3');
   if (veh.kind === 'tank') {
     if (full) {
       P('Kontrollera att tanken är godkänd för ämnet. Se tankens skylt och handlingar. Appen vet bara om ämnet får vara i tank.', 'ADR-S 4.3.2.1.5' + (veh.cont ? ', 4.2.5.1.1' : ''));
@@ -413,6 +418,7 @@ function loadReq(items, level, veh, mil, exc, exr) {
   const ihop = mil && !tank && full && !exc; // SäkI och ADR i samma rad, så att de inte säger emot varandra
   if (full && !exc) P(`Ta inte med passagerare. Bara fordonsbesättningen får åka med.${ihop ? ' Den får inte vara i samma utrymme som godset eller på flaket. Karosseriet för godset ska vara helt skilt från hytten.' : ''}${items.every(i => i.e.c === '7') ? ' Förbudet mot passagerare gäller inte om alla kollin har etikett 7A (I-VIT).' : ''}`, (ihop ? 'SäkI 13 kap 2 mom 53, ' : '') + 'ADR-S 8.3.1' + (items.every(i => i.e.c === '7') ? ', 8.5 S6' : ''));
   if (mil && !tank && !ihop) P(full ? 'Personal och farligt gods får inte vara i samma utrymme eller på samma flak. Det ska finnas ett separat karosseri mellan dem.' : 'Personal och farligt gods får inte vara i passagerarutrymmet eller på flaket samtidigt. Lägg godset i last- eller bagageutrymmet.', 'SäkI 13 kap 2 mom 53');
+  if (full) P('Kör med högst ett släp. Har bilen ABS och släpet en totalvikt över 3,5 ton: kablarna mellan bil och släp ska vara anslutna under hela transporten.', 'ADR-S 8.1.1, 8.3.8');
   if (full) P(`Dra åt parkeringsbromsen när du parkerar.${S.veh === 'trailer' ? ' Släp utan broms: lägg minst en stoppkloss.' : ''}`, m(64, 'ADR-S 8.3.7'));
   if (!tank) P('Öppna inte kollin med farligt gods. Det gäller föraren och medhjälparen.', 'ADR-S 8.3.3');
   // Undantag: S3 (klass 6.2), S5 (UN 2908–2911) och S6 (klass 7 utan annan fara).
@@ -1022,6 +1028,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.14.8', d: '2026-12-26', fix: ['Högst ett släp vid ADR fullt, och ansluten ABS-kabel till tungt släp.', 'Brandsläckare: hel plomb, datum för kontroll, lätt att nå och skydd mot väder.', 'Före lastning: fordonet får inte bli överlastat.', 'Container och tankcontainer: kontrollera att den är godkänd.', 'Godsdeklarationen ska vara i förarhytten. Digital form går bra.'] },
   { v: '0.14.7', d: '2026-12-26', fix: ['Övningskör inte med fordon som kräver ADR-intyg.', 'Godsdeklaration: vilka språk ni behöver utomlands, och stuvningsintyg när lasten ska vidare med båt.', 'Skriftliga instruktioner: på ett språk som alla i besättningen förstår.', 'Bensin i tank från depå: gasåterföring, jordning och skydd mot överfyllning.'] },
   { v: '0.14.6', d: '2026-12-26', fix: ['Olika farligt gods i samma kolli: råd om vad ni får packa ihop. Egen rad för klass 1.', 'Fem ämnen som bara får vara i tryckkärl, t.ex. UN 1051: inga råd om dunkar och fat.', 'Stora tömda föremål utan förpackning: tillstånd från myndigheten.'] },
   { v: '0.14.5', d: '2026-12-26', fix: ['Gasflaskor: stängd och skyddad ventil, och datum för kontroll.', 'Kollin med riktningspilar: pilarna uppåt.', 'Dunkar, fat och IBC-behållare: hur mycket ni får fylla.', 'Klass 1, organiska peroxider och självreaktiva ämnen: förpackning märkt X eller Y.', 'Militär: håll farligt gods åtskilt från andra kollin och lätt att nå.', 'Skadade kollin: bärgningsförpackning, med text i godsdeklarationen.', 'IBC-behållare: gräns för ångtryck gäller fler vätskor.', 'Engelsk godsdeklaration: fordonet står på engelska.'] },
