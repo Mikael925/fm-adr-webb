@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.13.0';
+const VERSION = '0.14.1';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -62,6 +62,8 @@ function searchAdr(q, limit = 30) {
   const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.sv.toLowerCase().includes(q));
   return hits.sort((a, b) => (al.has(a.un) || DB.names[a.un] ? 0 : 1) - (al.has(b.un) || DB.names[b.un] ? 0 : 1)).slice(0, limit);
 }
+// Ett helt UN-nummer: ämnet i tabell A visas före egna artiklar.
+const isUn = q => { const m = q.trim().toLowerCase().match(/^(?:un\s*)?(\d{4})$/); return !!m && DB.rows.some(e => e.un === m[1]); };
 function searchOwn(q, limit = 30) {
   const w = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const list = own();
@@ -192,7 +194,7 @@ function calc() {
   if (adr.length && level !== 'SPECIAL') watchReq(adr, veh.kind === 'tank').forEach(([t, s]) => R(t, s));
   if (adr.length) {
     const ex = adr.some(i => i.e.c === '1');
-    R(mil ? 'Rök inte och använd inte öppen eld närmare än 15 m från fordonet. Gäller också e-cigaretter.' : ex ? 'Rök inte och använd inte öppen eld i eller nära fordonet. Gäller också e-cigaretter.' : 'Rök inte i eller nära fordonet vid lastning, lossning och annan hantering. Gäller också e-cigaretter.', (mil ? 'SäkI 13 kap 2 mom 56, ' : '') + 'ADR-S 8.3.5' + (ex ? ', 8.5 S1(3)' : ''));
+    R(mil ? 'Rök inte och använd inte öppen eld närmare än 15 m från fordonet. Gäller också e-cigaretter.' : ex ? 'Rök inte och använd inte öppen eld i eller nära fordonet. Gäller också e-cigaretter.' : 'Rök inte i eller nära fordonet vid lastning, lossning och annan hantering. Gäller också e-cigaretter.', (mil ? 'SäkI 13 kap 2 mom 56, ' : '') + 'ADR-S 8.3.5' + (ex ? ', 8.5 S1(3), 7.5.11 CV2(2)' : ''));
     specialS(adr, level, tankV, mil).forEach(([t, s]) => R(t, s));
     loadReq(adr, level, veh, mil, exc, exCheck({ items })).forEach(([t, s]) => R(t, s));
   }
@@ -226,6 +228,10 @@ function calc() {
   if (split && split.ok) warn.unshift({ t: `Dela lasten. Förslag: ${splitText(split)} Gör en godsdeklaration för varje fordon.`, s: (mil ? 'SäkI 13 kap 2 mom 54, 91, ' : '') + 'ADR-S 7.5.2.1, 7.5.2.2, 5.4.1.4.2' });
   const exr = exCheck({ items });
   if (level === 'FULL' && exr && !exr.over && exr.iiiOnly && !exr.free) W(`${fmt(exr.kg)} kg explosivämne (${exr.key}): fordonet måste vara EX/III.`, 'ADR-S 7.5.5.2.1');
+  const px = perox(adr);
+  if (px.l && px.q <= PEROX && px.q * 1.5 > PEROX) W(`${unqOf(px.g)}: högst 20 000 kg får vara på transportenheten. Kontrollera vikten, för appen har mängden i liter.`, 'ADR-S 7.5.5.3, 7.5.11 CV15');
+  const bk = tankV || level === 'SPECIAL' ? [] : adr.filter(i => i.e.bk && i.e.how !== 'TOM');
+  if (bk.length) W(`${unqOf(bk)}: appen räknar godset som kollin. Den stöder inte bulktransport (löst gods utan förpackning). Då gäller andra regler, och ${mil ? 'värdeberäknad mängd' : 'undantaget 1.1.3.6'} får inte användas.`, 'ADR-S 7.3, 1.1.3.6.2');
   if (expl.length) W('Klass 1: kontrollera transportskydd för ammunition.', 'H SÄK VapAm kap 5');
   const fri = items.filter(i => notAdr(i.e));
   const fri0 = fri.filter(i => !SPEC55[i.e.un] && !spOf(i.e) && !i.e.how);
@@ -303,12 +309,51 @@ function loadReq(items, level, veh, mil, exc, exr) {
     if (cv(1).length) P(`${unqOf(cv(1))}: lasta och lossa inte på allmän plats i tättbebyggt område utan särskilt tillstånd. Utanför tättbebyggt område: meddela myndigheten först, om det inte är absolut nödvändigt av säkerhetsskäl.${mil && c1.length ? ' Klass 1: informera alltid polisen.' : ''} Skilj olika slags gods åt enligt etiketterna.`, (mil && c1.length ? 'SäkI 13 kap 2 mom 96, ' : '') + 'ADR-S 7.5.11 CV1' + (c1.length ? ', 8.5 S1(4)' : ''));
     if (c1.length) P(`Klass 1: håll minst 50 m mellan transportenheterna i kolonn${mil ? ' och när de står uppställda' : ''}. Håll också minst 50 m mellan stillastående fordon som lastar eller lossar på allmän plats.`, m('96, 97', 'ADR-S 8.5 S1(4), S1(5)'));
   }
+  if (cv(21).length) P(`${unqOf(cv(21))}: kontrollera kylsystemet före lastning. Ta med en plan för om kylan slutar fungera och en lista över leverantörer av kylmedel längs vägen. Läs av och skriv upp temperaturen var 4–6 timme. Kyler ni med kylmedel: ta med så att det räcker också vid försening. Det får inte vara brandfarligt.${tank ? '' : ' Lasta så att kollina är lätta att nå.'}`, 'ADR-S 7.5.11 CV21, 7.1.7.4.1, 7.1.7.4.2');
+  if (cv(13).length) P(`${unqOf(cv(13))}: har något läckt ut? Rengör och sanera ${veh.cont ? 'containern' : 'fordonet'} grundligt innan ni använder ${veh.cont ? 'den' : 'det'} igen. Kontrollera om annat gods har blivit förorenat.`, 'ADR-S 7.5.11 CV13');
+  // Klass 7: appen vet inte transportindex och dosrat, därför en kontroll. UN 2908–2911: 1.7.1.5.1.
+  // CV33 (1.1) och (3.3 b) gäller också tank. Transportindex gäller kollin och containrar, alltså också tankcontainer men inte tankbil.
+  const c7 = items.filter(i => i.e.c === '7' && !EXC7.includes(i.e.un));
+  if (c7.length) {
+    if (!tank || veh.cont) P(`Klass 7: räkna ihop transportindex (TI)${tank ? '' : ' på etiketterna'}. Högst 50 per fordon eller container. Gäller inte komplett last och LSA-I.${tank ? '' : ' Ett kolli med TI över 10 får bara köras som komplett last.'} Klyvbart (fissilt) gods: summan av kriticitetssäkerhetsindex (CSI) högst 50, eller 100 som komplett last.`, 'ADR-S 7.5.11 CV33 (3.3)' + (tank ? '' : ', (3.4)'));
+    P(`Klass 7: dosraten får vara högst 2 mSv/h på ${tank ? 'fordonets eller tankens' : 'fordonets eller containerns'} utsida och högst 0,1 mSv/h på 2 meters avstånd. Appen vet inte dosraten. Fråga avsändaren eller mät. Är ett gränsvärde överskridet: meddela avsändaren och behörig myndighet.`, 'ADR-S 7.5.11 CV33 (3.3), (3.5), 1.7.6');
+    const dist = 'Allmänheten, högst 50 timmar per år: 1 m vid TI 2, 4 m vid TI 20 och 6,5 m vid TI 50. Längre tid och personal: se tabell A. Håll också avstånd till film och postsäckar (tabell B).';
+    P(tank ? `Klass 7 i tank: håll avstånd till andra människor. ${dist}${veh.cont ? ' Etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet.' : ''}` : `Klass 7, etikett II-GUL eller III-GUL: bara fordonsbesättningen får ha tillträde till fordonet. Håll avstånd till andra människor. ${dist}`, 'ADR-S 7.5.11 CV33 (1.1)' + (tank && !veh.cont ? '' : ', (1.3)'));
+  }
   if (tank) {
     const vat = items.filter(i => i.e.how !== 'TOM' && !['1963', '1966'].includes(i.e.un) && (i.e.c === '2' ? !/^[189]/.test(i.e.cl || '') : stOf(i) !== 'S'));
     if (full && vat.length) P(`Tank eller tankfack över 7,5 m³ utan skiljeväggar eller skvalpskott: fyll minst 80 % eller ${mil ? 'mindre än' : 'högst'} 20 %. Följ också högsta tillåtna fyllnadsgrad.${mil ? '' : ' Gäller inte mycket trögflytande vätskor (minst 2680 mm²/s).'}`, m('110, 127', 'ADR-S 4.3.2.2.4'));
     return out;
   }
   if (full && v(1).length) P(`${unqOf(v(1))}: ${veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning'}. Skydda kollina mot fukt.`, m(52, 'ADR-S 7.2.4 V1'));
+  // V-koder. V5 gäller också vid 1.1.3.6 (1.1.3.6.2).
+  if (full) {
+    const ut = veh.cont ? 'sluten container' : 'täckt fordon', pr = `${ut} eller ${veh.cont ? 'container' : 'fordon'} med presenning`, ibc = [];
+    if (v(10).length) ibc.push(`${unqOf(v(10))}: ${pr}.`);
+    const b11 = v(11).filter(i => !v(10).includes(i)); if (b11.length) ibc.push(`${unqOf(b11)}: ${pr}, om IBC-behållaren inte är av metall eller styv plast.`);
+    if (v(12).length) ibc.push(`${unqOf(v(12))}: ${ut}, om IBC-behållaren är av typ 31HZ2 (till exempel 31HA2).`);
+    if (v(15).length) ibc.push(`${unqOf(v(15))}: ${ut}.`);
+    if (ibc.length) P(`Bara för IBC-behållare. ${ibc.join(' ')}`, 'ADR-S 7.2.4 ' + [10, 11, 12, 15].filter(n => n === 11 ? b11.length : v(n).length).map(n => 'V' + n).join(', '));
+    if (v(13).length) P(`${unqOf(v(13))} i säckar 5H1, 5L1 eller 5M1: ${ut}.`, 'ADR-S 7.2.4 V13');
+    const sp327 = v(14).filter(i => i.avf); if (sp327.length) P(`${unqOf(sp327)} som avfall: bara ventilerat eller öppet fordon eller ventilerad eller öppen container.`, 'ADR-S 7.2.4 V14, 3.3 (327)');
+    if (veh.cont && v(3).length) P(`${unqOf(v(3))}, fyrverkerier eller pulver som kan rinna ut: containergolvet ska ha en yta som inte är av metall, eller vara övertäckt.`, 'ADR-S 7.2.4 V3');
+  }
+  if (v(5).length) P(`${unqOf(v(5))}: lasta inte kollina i småcontainer (högst 3 m³).`, 'ADR-S 7.2.4 V5');
+  // CV-koder. Alla utom CV1 gäller också vid 1.1.3.6 (1.1.3.6.2).
+  const c2 = cv(2), c24 = cv(24);
+  if (c2.length || c24.length) P(`Rengör lastytan grundligt före lastning.${c24.length ? ` ${unqOf(c24)}: ta bort allt som kan brinna, till exempel halm, hö och papper. Använd inte lättantändligt material för stuvning.` : ''}`, 'ADR-S 7.5.11 ' + [c2.length && 'CV2(1)', c24.length && 'CV24'].filter(Boolean).join(', '));
+  if (cv(23).length) P(`${unqOf(cv(23))}: kollina får inte komma i kontakt med vatten.`, 'ADR-S 7.5.11 CV23');
+  if (cv(29).length) P(`${unqOf(cv(29))}: håll kollina upprätt.`, 'ADR-S 7.5.11 CV29');
+  if (cv(22).length) P(`${unqOf(cv(22))}: lasta så att luft kan röra sig runt kollina. Över 5000 kg: dela lasten i delar på högst 5000 kg med minst 5 cm luft mellan.`, 'ADR-S 7.5.11 CV22');
+  if (cv(14).length) P(`${unqOf(cv(14))}: skydda mot sol och värme. Förvara kollina svalt, väl ventilerat och långt från värmekällor.`, 'ADR-S 7.5.11 CV14');
+  if (cv(11).length) P(`${unqOf(cv(11))}: lasta kärlen i det läge de är gjorda för. Skydda dem så att andra kollin inte kan skada dem.`, 'ADR-S 7.5.11 CV11');
+  if (cv(12).length) P(`${unqOf(cv(12))} på staplade pallar: fördela vikten jämnt på pallen under. Lägg vid behov en stark skiva mellan.`, 'ADR-S 7.5.11 CV12');
+  const kyl = items.filter(i => cv(25).includes(i) || cv(27).includes(i));
+  if (kyl.length) P(`${unqOf(kyl)}: lasta så att kollina är lätta att nå. Kyld transport${cv(25).length ? ' eller högst 15 °C' : ''}: håll temperaturen också vid lossning och lagring, och kontrollera kylningen. Lagra svalt.`, 'ADR-S 7.5.11 ' + [25, 27].filter(n => cv(n).length).map(n => 'CV' + n).join(', '));
+  if (cv(26).length) P(`${unqOf(cv(26))}: trä i fordonet eller containern som har kommit i kontakt med ämnet ska tas bort och brännas.`, 'ADR-S 7.5.11 CV26');
+  if (cv(34).length) P(`${unqOf(cv(34))}: kontrollera före transporten att trycket i kärlen inte har ökat av vätgas.`, 'ADR-S 7.5.11 CV34');
+  if (cv(35).length) P(`${unqOf(cv(35))}: är säckar enda förpackningen, lasta dem med mellanrum så att värme kan komma ut.`, 'ADR-S 7.5.11 CV35');
+  if (cv(37).length) P(`${unqOf(cv(37))}: godset ska ha svalnat till omgivningens temperatur före lastning, om det inte är kalcinerat. Märk lastdörrarna på täckt fordon och sluten container "VARNING TÄCKT/SLUTEN INNESLUTNING ÖPPNAS FÖRSIKTIGT" med minst 25 mm höga bokstäver.`, 'ADR-S 7.5.11 CV37');
   if (cv(9).length) P(`${unqOf(cv(9))}: kasta inte kollina och utsätt dem inte för stötar. Stuva kärlen så att de inte kan välta eller falla.`, 'ADR-S 7.5.11 CV9');
   if (cv(10).length) P(`${unqOf(cv(10))}, gasflaskor: lägg dem längs eller tvärs fordonet, men tvärs nära framväggen. Stabila flaskor får stå. Kila eller bind fast liggande flaskor. Korta flaskor med stor diameter (cirka 30 cm eller mer) får ligga längs överallt, med ventilskyddet mot mitten.`, 'ADR-S 7.5.11 CV10');
   const MARK = '"VARNING INGEN VENTILATION ÖPPNAS FÖRSIKTIGT"', g36 = cv(36), gas = mil ? items.filter(i => i.e.c === '2' && !g36.includes(i) && labelsOf(i.e).some(l => ['2.1', '2.3'].includes(l))) : [];
@@ -474,6 +519,9 @@ function tankBad(items, v) {
   const g = items.filter(i => (!notAdr(i.e) || spOf(i.e)) && !forbidden(i.e)), bad = g.filter(i => !inTank(i.e, v));
   return k === 'ibc' && bad.length < g.length ? [] : bad;
 }
+// Organiska peroxider, självreaktiva och polymeriserande ämnen: högst 20 000 kg per transportenhet, också i tank (ADR-S 7.5.5.3, CV15).
+const PEROX = 20000;
+const perox = items => { const g = items.filter(i => !free(i.e) && (i.e.cv || []).includes(15)); return { g, q: clean(g.reduce((a, i) => a + i.qty, 0)), l: g.some(i => stOf(i) !== 'S') }; };
 // Null = tillåtet. Annars { k, t: text, s: källa, stop: text som stoppar godsdeklarationen }.
 function vehBlock(items, v, mix) {
   const forb = items.filter(i => forbidden(i.e));
@@ -487,6 +535,8 @@ function vehBlock(items, v, mix) {
     : { k: 'tank', t: `${unqOf(tb)} får inte lastas i ${v === 'tank' ? 'tankbil' : 'tankcontainer'}. Lasta det som kollin i godkända förpackningar på ett annat fordon. Appen räknar all last som last i tanken.${tb.some(i => ['1001', '1067', '1076', '1081'].includes(i.e.un)) ? ' Undantag: batterifordon och MEG-container (TU17, TU40).' : ''}`, s: v === 'tank' ? 'ADR-S 7.4.1, 4.3.2.1.1, tabell A kolumn 12' : 'ADR-S 7.4.1, 4.2.5.1.1, 4.3.2.1.1, tabell A kolumn 10 och 12', stop: `${unqOf(tb)} får inte lastas i ${v === 'tank' ? 'tankbil' : 'tankcontainer'}. Välj ett annat fordon.` };
   const x = exCheck({ items });
   if (x && x.over) return { k: 'ex', t: `${fmt(x.kg)} kg explosivämne (${x.key}) är mer än EX/III får lasta (${fmt(x.iii)} kg). Dela lasten på flera transporter.`, s: 'ADR-S 7.5.5.2.1' + (S.mode === 'MIL' ? ', SäkI 13 kap 2 mom 92' : ''), stop: 'För mycket explosivämne för en transportenhet. Dela lasten.' };
+  const px = perox(items);
+  if (px.q > PEROX) return { k: 'px', t: `${fmt(px.q)} ${px.l ? 'kg eller liter' : 'kg'} av ${unqOf(px.g)}. Högst 20 000 kg organiska peroxider, självreaktiva och polymeriserande ämnen får vara på transportenheten. Dela lasten på flera transporter.${px.l ? ' Appen räknar 1 liter som 1 kg.' : ''}`, s: 'ADR-S 7.5.5.3, 7.5.11 CV15', stop: 'För mycket organiska peroxider, självreaktiva eller polymeriserande ämnen för en transportenhet. Dela lasten.' };
   if (mix.conf.length) {
     const sp = splitLoad(items, mix.conf);
     if (v !== 'trailer' || !sp.ok) return { k: 'mix', t: `Lasten har gods som inte får lastas ihop. ${sp.ok ? 'Välj Lastbil + släp och dela lasten, eller kör flera transporter.' : 'Det går inte att dela på bil och släp. Kör flera transporter.'}`, s: 'ADR-S 7.5.2.1, 7.5.2.2' + (S.mode === 'MIL' ? ', SäkI 13 kap 2 mom 54, 91' : ''), stop: 'Lasten har gods som inte får lastas ihop. Dela lasten.' };
@@ -810,6 +860,8 @@ const NOD = [
   ['💧', 'Läckage', [
     ['Skydda dig', 'Gå inte i spill. Rör det inte. Andas inte in ånga, rök eller damm. Stå med vinden i ryggen (uppvind).', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
     ['Hindra spridning', 'Om det är säkert: använd utrustning på fordonet. Stoppa spill från brunnar, diken och vatten.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
+    ['Efter läckage', 'Rengör fordonet innan det lastas igen. Kontrollera om annat gods har blivit förorenat. Giftigt gods: sanera fordonet före ny användning.', 'ADR-S 7.5.8.1, 7.5.11 CV13'],
+    ['Klass 7', 'Skadat eller läckande kolli: håll alla borta. En sakkunnig ska mäta strålningen. Kör inte vidare innan kollit är reparerat och sanerat.', 'ADR-S 7.5.11 CV33 (5.1), (5.2)'],
     ['Smutsiga kläder', 'Ta av förorenade kläder och skyddsutrustning. Lägg dem åt sidan säkert.', 'ADR-S 5.4.3 (skriftliga instruktioner)']]],
   ['🔥', 'Brand', [
     ['Liten brand', 'Om det är säkert: släck liten brand i däck, bromsar eller motorrum med brandsläckaren.', 'ADR-S 5.4.3 (skriftliga instruktioner)'],
@@ -825,9 +877,38 @@ const NOD = [
     ['D12 och F32', 'D12: påbjuden körriktning för fordon med farligt gods. F32: rekommenderad väg för farligt gods.', 'Vägmärkesförordningen (2007:90)']]],
 ];
 
+// Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
+// v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
+const HISTORIK = [
+  { v: '0.14.1', d: '2026-12-26', fix: ['Stopp över 20 000 kg organiska peroxider, självreaktiva ämnen och polymeriserande ämnen.', 'Fler krav för lastning, t.ex. rengör lastytan, skydda mot vatten och håll kollina upprätt.', 'Klass 7: transportindex, dosrat och avstånd till människor.', 'Fler krav för fordon, t.ex. för IBC-behållare.', 'Sök på ett helt UN-nummer visar ämnet först.', 'Knappar ryms på smala telefoner.', 'Appen säger att den inte stöder bulk (löst gods).'] },
+  { v: '0.14.0', d: '2026-12-26', ny: ['Versionshistorik: tryck på versionen på Start för att se vad som är uppdaterat.'] },
+  { v: '0.13.0', d: '2026-12-26', ny: ['Begränsad mängd (LQ) och reducerad mängd (EQ).', 'Tömda, ej rengjorda förpackningar.', 'Krav för passagerare, gas i täckt fordon och livsmedel.', 'Certifikat för EX-, FL- och AT-fordon.', 'Parkeringsbroms, öppna inte kollin, lampa utan gnistor.', 'Klass 1: allmän plats och 50 meter.', 'Täckt fordon och lastning av gasflaskor.', 'Fyllnadsgrad i tank.', 'Fler uppgifter i handlingar, t.ex. fyrverkerier, avfall och overpack.'] },
+  { v: '0.12.3', d: '2026-12-26', fix: ['UN 2211 och 3314 får inte lastas med klass 1, utom 1.4S.', 'Litium- och natriumjonbatterier: appen frågar om batteriet är skadat.', 'Fordon och maskiner som last följer sina egna regler (särbestämmelse 363 och 666).', 'Godsdeklaration för tank visar särbestämmelse 640.', 'Påminnelse när ämnet kräver tillstånd från myndighet.', 'UN 3316: du väljer förpackningsgrupp.', 'UN 2211 och 3314: rätt märkning av kollin.'] },
+  { v: '0.12.2', d: '2026-12-26', fix: ['Torris (UN 1845): kraven visas alltid.', 'Godsdeklaration i PDF: text hamnar inte utanför sidan, och tecken skrivs rätt.', 'Minst 2 brandsläckare vid ADR fullt.', 'Märke för förhöjd temperatur på tank.', 'UN 3359: bara reglerna för gasbehandlade enheter gäller när inget annat farligt gods finns.', 'Uppställt släp och växelflak behåller skyltar och märken.', 'Kontroll- och nödlägestemperatur i godsdeklarationen.', 'UN 0190 utan klass visas som saknad uppgift.', 'Civil, högst 1000 poäng: rätt text om utbildning.'] },
+  { v: '0.12.1', d: '2026-12-25', ny: ['Ny Android-app (v0.6.1) med samma innehåll som webben.'], fix: ['Rätt text om hur Android-appen uppdateras.'] },
+  { v: '0.12.0', d: '2026-12-25', ny: ['Förbjudet fordon och förbjuden tank visas i rött och stoppar godsdeklarationen.', 'Krav vid ADR fullt: övervakning, tunnelkod för hela lasten, utrustning och förarbehörighet.', 'Godsdeklaration: välj officiellt namn, tekniskt namn och tankfack. Saknade uppgifter visas i en lista.', 'Sök på fler handelsnamn och på klass, t.ex. "klass 3".'], fix: ['Poäng räknas i liter eller kg enligt ADR-S 1.1.3.6.3.', 'FoBu räknas som IBC, inte som tank.', 'Skyltar, märken och storetiketter på fordonet.', 'Val av fordon sparas.', 'Import av egen lista: tusental, citattecken och å, ä, ö läses rätt. Tvetydig vikt räknas som okänd.', 'Uppdatera byter alla filer samtidigt. Gamla och nya regler blandas inte.'] },
+  { v: '0.11.0', d: '2026-12-25', ny: ['Regler och tabell A enligt ADR-S 2027.', 'Nya UN 3561–3564. UN 2941 är borttaget.', 'Civil: faktor 20 får användas till och med 2030-12-31. Sedan räknar appen med faktor 50.', 'Nya krav för skriftliga instruktioner och för skyltar på batterier.'], fix: ['10 farlighetsnummer, tunnelkoden för UN 2900 och namnet på UN 3477.'] },
+  { v: '0.10.0', d: '2026-12-25', ny: ['Ladda ner Android-appen (APK) från Start.'] },
+  { v: '0.9.3', d: '2026-12-25', ny: ['Appen visar regelversion och slutdatum.'], fix: ['Små vikter visas inte längre som 0 kg.', 'Artikel utan vikt får tom mängd, inte 1 kg.', 'Klass som inte finns i tabell A: du väljer rad.', 'UN 2810 och 2927 stoppas som värdeberäknad mängd i Militär.', 'Förbjudet gods stoppas på alla nivåer.', 'Underskriften tas bort när last eller uppgifter ändras.', 'Krav vid värdeberäknad mängd enligt SäkI 13.', 'Civil: faktor 20, 1.4S, UN 0190 och IBC.', '5 orimliga vikter i AMKAT är borttagna.', 'Större knappar.'] },
+  { v: '0.9.2', d: '2026-12-08', ny: ['Vid nödläge på Start.', 'Tips om att använda appen utan internet.'] },
+  { v: '0.9.1', d: '2026-12-08', ny: ['Räkna: tydligare val för Militär, Civil, nivå och fordon.'] },
+  { v: '0.9.0', d: '2026-12-08', ny: ['Räkna: mindre knappar för val.'], fix: ['Uppdatera hämtar alltid de senaste filerna.'] },
+  { v: '0.8.0', d: '2026-12-08', ny: ['Start: sök och ADR-info i samma flik.', 'Meny med Bakåt och Nästa.', 'Ny ordning i Räkna och Sammanfattning.'] },
+  { v: '0.7.0', d: '2026-12-08', ny: ['Skriv under godsdeklarationen med fingret.', 'Se formuläret innan du sparar.', 'Officiella engelska namn i engelsk godsdeklaration.'] },
+  { v: '0.6.5', d: '2026-12-08', ny: ['Knappen Uppdatera.'], fix: ['Appen fungerar utan internet och hittar nya versioner.'] },
+  { v: '0.6.3', d: '2026-12-08', ny: ['Samlastning enligt ADR-S 7.5.2.', 'Välj fordon och se var skyltar och storetiketter sitter.', 'Gränser för EX/II och EX/III.', 'Godsdeklaration på svenska och engelska, som PDF.', 'Mallar: varning vid byte, och + för att lägga till.'], fix: ['Klass 1: den farligaste underklassen gäller för hela lasten.'] },
+  { v: '0.5.1', d: '2026-12-08', ny: ['AMKAT-listan finns i appen.', 'Tips på Start.'], fix: ['Svenska namn i tabell A i stället för finska.'] },
+  { v: '0.5.0', d: '2026-12-06', ny: ['Första versionen på webben. Fungerar utan internet.'] },
+];
+function histSheet() {
+  const list = (t, l) => l ? `<div class="para"><b>${t}</b><ul class="hist">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+  sheet(`<h2>Versionshistorik</h2><p class="muted">Du har v${VERSION}. Tryck på en version för att se vad som är uppdaterat.</p>`
+    + HISTORIK.map((h, i) => `<details class="sub"${i ? '' : ' open'}><summary>v${esc(h.v)} <span class="muted">${esc(h.d)}</span></summary><div>${list('Nytt', h.ny)}${list('Rättat', h.fix)}</div></details>`).join(''));
+}
+
 function viewSearch() {
   const q = S.q;
-  let h = `<h1>FM-ADR<span class="sp"></span><span class="tb">v${VERSION} · Testbuild</span><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
+  let h = `<h1>FM-ADR<span class="sp"></span><button class="tb" data-act="hist" aria-label="Versionshistorik, v${VERSION} Testbuild">v${VERSION} · Testbuild ▾</button><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
   <input type="search" id="q" aria-label="Sök" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Vid nödläge</b><div class="nod">${NOD.map((n, i) => `<button data-act="nod" data-i="${i}">${n[0]} ${n[1]}</button>`).join('')}</div></div>
@@ -842,8 +923,8 @@ function viewSearch() {
     const info = searchInfo(q), ow = searchOwn(q, 10), adr = searchAdr(q, 15), hint = hintFor(q);
     if (hint) h += `<div class="card"><b>${esc(hint[1])}</b>${src(hint[3])}</div>`;
     if (info.length) h += `<h2>Svar från inbyggd text</h2>` + info.map(({ s, p }) => `<div class="card"><b>${esc(p.t)}</b><div>${esc(p.x)}</div>${src(p.s)}<div class="src">${esc(s.title)}</div></div>`).join('');
-    if (ow.length) h += `<h2>Egen lista</h2>` + ow.map(a => ownHit(a, a.i)).join('');
-    if (adr.length) h += `<h2>Tabell A</h2>` + adr.map(e => adrHit(e, 'add')).join('') + src(DB.edition);
+    const eget = ow.length ? `<h2>Egen lista</h2>` + ow.map(a => ownHit(a, a.i)).join('') : '', tabA = adr.length ? `<h2>Tabell A</h2>` + adr.map(e => adrHit(e, 'add')).join('') + src(DB.edition) : '';
+    h += isUn(q) ? tabA + eget : eget + tabA;
     if (!ow.length && !adr.length && !hint) h += `<div class="card"><b>Ingen träff i tabell A.</b> Det betyder inte att ämnet är ofarligt. Appen känner inte till alla handelsnamn. Se UN-nummer på kollit eller i säkerhetsdatabladet avsnitt 14, och sök på numret.</div>`;
   }
   if (expired()) h = `<div class="card"><b class="no">${esc(DB.rules)} gäller inte längre (slut ${esc(DB.validTo)}). Använd inte poäng och data i appen.</b></div>` + h;
@@ -928,7 +1009,8 @@ function addResults() {
   const q = S.addQ;
   if (!q.trim()) return '';
   const ow = searchOwn(q, 15), hint = hintFor(q);
-  return (hint ? `<div class="card">${esc(hint[1])}${src(hint[3])}</div>` : '') + ow.map(a => ownHit(a, a.i)).join('') + searchAdr(q, 15).map(e => adrHit(e, 'add')).join('');
+  const eget = ow.map(a => ownHit(a, a.i)).join(''), tabA = searchAdr(q, 15).map(e => adrHit(e, 'add')).join('');
+  return (hint ? `<div class="card">${esc(hint[1])}${src(hint[3])}</div>` : '') + (isUn(q) ? tabA + eget : eget + tabA);
 }
 
 function viewSummary() {
@@ -1346,6 +1428,7 @@ document.addEventListener('click', ev => {
     case 'tplload': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t && S.items.length && !confirm(`Ladda mallen "${t.name}"?\n\nDin nuvarande last (${S.items.length} artiklar) tas bort.\n\nTryck + i stället för att lägga till mallen.`)) break; if (t) { S.items = JSON.parse(JSON.stringify(t.items)); S.tpl = t.name; save(); } closeSheet(); render(); break; }
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
+    case 'hist': histSheet(); break;
     case 'close': closeSheet(); break;
     case 'menu': menuSheet(); break;
     case 'go2': case 'go3': closeSheet(); S.tab = b.dataset.act === 'go2' ? 1 : 2; save(); render(); window.scrollTo(0, 0); break;

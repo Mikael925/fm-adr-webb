@@ -98,6 +98,17 @@ test('Regelversion och slutdatum kommer från datafilen', async () => {
 test('Version är samma i app.js och sw.js', () => {
   assert.equal(read('app.js').match(/VERSION = '([^']+)'/)[1], read('sw.js').match(/fmadr-v([\d.]+)/)[1]);
 });
+test('Versionshistorik: varje version har en rad, nyast först', async () => {
+  const run = await app(), h = JSON.parse(run('JSON.stringify(HISTORIK)')), num = v => v.split('.').reduce((a, x) => a * 1000 + +x, 0);
+  assert.equal(h[0].v, run('VERSION'), 'Lägg en rad överst i HISTORIK i app.js');
+  h.forEach((x, i) => {
+    assert.match(x.d, /^\d{4}-\d\d-\d\d$/); assert.ok([...(x.ny || []), ...(x.fix || [])].length, x.v);
+    if (i) { assert.ok(num(x.v) < num(h[i - 1].v), x.v); assert.ok(x.d <= h[i - 1].d, x.v); }
+  });
+  assert.match(run('viewSearch()'), /data-act="hist"/);
+  run('histSheet()'); const html = run(`$('#sheet-body').innerHTML`);
+  for (const x of h) assert.ok(html.includes(`v${x.v} <span`), x.v);
+});
 test('ADR-S 2027: nya och ändrade UN-nummer', async () => {
   const run = await app(), row = (un, pg) => JSON.parse(run(`JSON.stringify(DB.rows.find(e => e.un === '${un}' && e.pg === '${pg}') || null)`));
   assert.equal(run('DB.rules'), 'ADR-S 2027');
@@ -572,4 +583,46 @@ test('Granskning av v0.13.0: tunnel med LQ, 1990–1996, etikett 6.1, tömd 3316
   assert.match(req(run, 'MIL', 'FULL', IT('2908', 1)), /mom 53/);
   run(`last('CIV','FULL',${IT('0081', 5, { avf: 1 })})`); assert.match(f(), /UN 0081 AVFALL /);
   assert.match(run('dgTgl(calc().items[0])'), /Avfall.*1990–1996/); assert.doesNotMatch(run('dgTgl(calc().items[0])'), /före 1990/);
+});
+// Granskning av v0.13.0: kolumn 16 och 18, kod för kod.
+test('Högst 20 000 kg peroxider, självreaktiva och polymeriserande ämnen (7.5.5.3, CV15)', async () => {
+  const run = await app(), k = (rows, v = 'truck', m = 'CIV') => run(`last('${m}','FULL',${JSON.stringify(rows)}); S.veh='${v}'; (r => (r.block ? r.block.k : '') + '|' + r.stop)(calc())`);
+  for (const m of ['CIV', 'MIL']) { assert.equal(k([['3106', '', 20000]], 'truck', m), '|'); assert.match(k([['3106', '', 20001]], 'truck', m), /^px\|För mycket/); }
+  assert.match(k([['3105', '', 25000]]), /^px/);
+  assert.match(k([['3106', '', 12000], ['3226', '', 8001]], 'trailer'), /^px/, 'summa på hela transportenheten');
+  assert.match(k([['3110', '', 20001]], 'tank'), /^px/); assert.equal(k([['3110', '', 20000]], 'tank'), '|');
+  assert.equal(k([['3106', '', 20001, { how: 'LQ' }]]), k([['3106', '', 5, { how: 'LQ' }]]));
+  assert.match(run(`last('CIV','FULL',[['3105','',15000]]).warn.map(w=>w.t).join()`), /Kontrollera vikten/);
+  assert.equal(run(`DB.rows.filter(e => (e.cv || []).includes(15)).length`), 44);
+  for (const un of ['1202', '1203', '1965']) assert.equal(k([[un, '', 25000]]), '|', un);
+});
+test('CV- och V-koder: rätt krav på rätt nivå (7.5.11, 7.2.4, 1.1.3.6.2)', async () => {
+  const run = await app(), s = (un, l = 'FULL', v = 'truck', x = {}) => run(`last('CIV','${l}',[['${un}','',5,${JSON.stringify(x)}]]); S.veh='${v}'; calc().req.map(q=>q.s).join('|')`);
+  const n = c => run(`new Set(DB.rows.filter(e => (e.cv || []).includes(${c})).map(e => e.un)).size`);
+  assert.deepEqual([2, 11, 12, 13, 14, 21, 22, 23, 24, 25, 26, 27, 29, 34, 35, 37].map(n), [376, 19, 10, 623, 6, 22, 44, 86, 157, 4, 4, 1, 21, 1, 6, 1]);
+  for (const [un, c] of [['0081', 'CV2(1)'], ['1003', 'CV11'], ['1950', 'CV12'], ['2810', 'CV13'], ['2029', 'CV14'], ['3111', 'CV21'], ['3101', 'CV22'], ['1402', 'CV23'], ['1442', 'CV24'], ['2814', 'CV25'], ['3245', 'CV26'], ['3245', 'CV27'], ['3101', 'CV29'], ['1052', 'CV34'], ['1748', 'CV35'], ['3170', 'CV37'], ['1003', 'V5']])
+    for (const l of ['VALUE', 'FULL']) assert.ok(s(un, l).includes(c), `${un} ${c} ${l}`);
+  for (const [un, c, v, x] of [['1479', 'V10'], ['1309', 'V11'], ['1202', 'V12'], ['3550', 'V15'], ['2213', 'V13'], ['1950', 'V14', 'truck', { avf: 1 }], ['0027', 'V3', 'hook']]) {
+    assert.match(s(un, 'FULL', v, x), new RegExp(`7\\.2\\.4 [V0-9, ]*${c}\\b`), un); assert.doesNotMatch(s(un, 'VALUE', v, x), new RegExp(`7\\.2\\.4 [V0-9, ]*${c}\\b`), un + ' 1.1.3.6');
+  }
+  assert.doesNotMatch(s('0027'), /V3/); assert.doesNotMatch(s('1950'), /V14/);
+  assert.doesNotMatch(s('1203', 'VALUE'), /7\.5\.11/);
+  assert.match(s('2915'), /CV33 \(3\.3\).*1\.7\.6.*CV33 \(1\.1\)/); assert.doesNotMatch(s('2908'), /CV33 \(1\.1\)|CV33 \(3\.3\)/);
+});
+test('Bulk, UN-nummer först i sök', async () => {
+  const run = await app(), w = (un, l = 'FULL', v = 'truck') => /bulktransport/.test(run(`last('CIV','${l}',[['${un}','',5]]); S.veh='${v}'; calc().warn.map(w=>w.t).join()`));
+  assert.equal(w('1350'), true); assert.equal(w('1350', 'VALUE'), true); assert.equal(w('1350', 'FULL', 'tank'), false); assert.equal(w('1203'), false);
+  assert.equal(run(`isUn('0081') && isUn(' UN 1202 ') && !isUn('9999') && !isUn('008') && !isUn('M1234')`), true);
+  const fel = run(`[...new Set(DB.rows.map(e => e.un))].filter(un => { S.addQ = un; const m = addResults().match(/UN (\\d{4})/); return !m || m[1] !== un || searchAdr(un, 15).some(e => e.un !== un); })`);
+  assert.equal(fel.length, 0);
+  assert.equal(run(`S.addQ = '0081'; const h1 = addResults(), a1 = adrHit(DB.rows.find(e => e.un === '0081'), 'add'); h1.startsWith(a1)`), true);
+  assert.equal(run(`S.q = '0081'; const h2 = viewSearch(); h2.indexOf('<h2>Tabell A') < h2.indexOf('<h2>Egen lista')`), true);
+});
+test('Klass 7 i tank: dosrat och avstånd (CV33 (1.1), (3.3 b), 1.7.6)', async () => {
+  const run = await app();
+  for (const un of ['2912', '3321', '3322']) for (const m of ['CIV', 'MIL']) for (const v of ['tank', 'tankc', 'truck']) {
+    const q = run(`last('${m}','FULL',[['${un}','',100]]); S.veh='${v}'; (r => r.block ? 'STOPP' : r.req.map(q=>q.t+' ['+q.s+']').join('|'))(calc())`), id = [un, m, v].join();
+    assert.match(q, /högst 0,1 mSv\/h på 2 meters avstånd.*1\.7\.6/, id); assert.match(q, /håll avstånd till andra människor/i, id);
+    assert.equal(/räkna ihop transportindex/.test(q), v !== 'tank', id); assert.equal(/kolli med TI över 10/.test(q), v === 'truck', id); assert.equal(/bara fordonsbesättningen får ha tillträde/.test(q), v !== 'tank', id);
+  }
 });
