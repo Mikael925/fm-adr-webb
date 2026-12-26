@@ -1138,7 +1138,7 @@ function privBox() {
     <div class="para"><b>PDF</b>En PDF som du sparar eller delar är en egen fil. Den raderas inte av knappen här.</div>
     <div class="para"><b>Cookies och statistik</b>FM-ADR har inga cookies, ingen statistik och ingen reklam.</div>
     <div class="para"><b>GitHub</b>Sidan och nya versioner hämtas från GitHub. GitHub sparar besökarens IP-adress av säkerhetsskäl.${src('GitHub Docs, What is GitHub Pages?')}</div>
-    <button class="big no" data-act="wipe">Radera alla mina uppgifter</button></div></details>`;
+    <button class="big" data-act="wipe">Radera alla mina uppgifter</button></div></details>`;
 }
 
 function infoBody() {
