@@ -1,6 +1,6 @@
 // Offline: alla filer sparas i telefonen. Alla filer byts samtidigt, så att gamla och nya regler inte blandas.
 // Slutet av CACHE är en kontrollsumma som tools/filer.mjs skriver. Då märker telefonen varje ändring.
-const CACHE = 'fmadr-v0.13.0-d4ceba94';
+const CACHE = 'fmadr-v0.13.0-68e093f2';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.json', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'data/adr.json', 'data/info.json', 'data/amkat.csv', 'data/en_names.json'];
 // Installera bara om varje fil stämmer med filer.json. Annars behålls den gamla versionen, och telefonen försöker igen vid nästa start.
 const load = async f => { const r = await fetch(f, { cache: 'reload' }); if (!r.ok) throw new Error(f); return r; };

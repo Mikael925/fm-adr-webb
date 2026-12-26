@@ -562,3 +562,14 @@ test('Handlingar i särskilda fall: avfall, före 1990, fyrverkerier, 3 månader
   run(`last('CIV','FULL',${IT('0336', 5)})`); assert.match(run('dgMiss(calc()).join()'), /D\/BAM1234/); run(`S.items[0].fw = 'D/BAM1234'`); assert.match(f(), /behörig myndighet i D med fyrverkeribeteckningen D\/BAM1234/); assert.doesNotMatch(run('dgMiss(calc()).join()'), /BAM/);
   assert.match(req(run, 'CIV', 'VALUE', IT('1203', 5)), /minst 3 månader/); assert.match(req(run, 'CIV', 'VALUE', IT('2910', 1)), /A2-värdet/); assert.doesNotMatch(req(run, 'CIV', 'FULL', IT('2910', 1)), /A2-värdet|3 månader/);
 });
+test('Granskning av v0.13.0: tunnel med LQ, 1990–1996, etikett 6.1, tömd 3316, passagerare, avfall i klass 1', async () => {
+  const run = await app(), f = (l = 'sv') => run(`dgForm('${l}').flat().map(o => o.t || '').join(' ')`), tun = kg => run(`last('CIV','FULL',[['1203','',${kg},{how:'LQ'}],['3077','',5]]).warn.map(w => w.t).join('|')`);
+  assert.match(tun(9000), /kategori E förbjudna/); assert.doesNotMatch(tun(9000), /Ingen tunnelrestriktion/); assert.match(tun(8000), /Ingen tunnelrestriktion/);
+  for (const m of ['CIV', 'MIL']) { const q = req(run, m, 'FULL', IT('0081', 5, { o96: 1 })); assert.match(q, /1\.6\.1\.4/); assert.match(f(), /MELLAN DEN 1 JANUARI 1990 OCH DEN 31 DECEMBER 1996/); }
+  for (const [un, ja] of [['1727', true], ['2447', true], ['2810', true], ['3373', false], ['1203', false]]) assert.equal(/minst 0,8 m/.test(req(run, 'CIV', 'VALUE', IT(un, 1))), ja, un);
+  assert.equal(run(`last('CIV','VALUE',${IT('3316', 0, { how: 'TOM' })}).over`), false); assert.doesNotMatch(run('calc().warn.map(w => w.t).join()'), /förpackningsgrupp/);
+  const p = req(run, 'MIL', 'FULL', IT('1203', 5)); assert.equal((p.match(/mom 53/g) || []).length, 1); assert.match(p, /Ta inte med passagerare[^|]*skilt från hytten[^|]*mom 53, ADR-S 8\.3\.1/);
+  assert.match(req(run, 'MIL', 'FULL', IT('2908', 1)), /mom 53/);
+  run(`last('CIV','FULL',${IT('0081', 5, { avf: 1 })})`); assert.match(f(), /UN 0081 AVFALL /);
+  assert.match(run('dgTgl(calc().items[0])'), /Avfall.*1990–1996/); assert.doesNotMatch(run('dgTgl(calc().items[0])'), /före 1990/);
+});
