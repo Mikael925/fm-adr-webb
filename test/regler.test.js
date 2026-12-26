@@ -867,7 +867,7 @@ test('Fylld tank eller IBC efter datumet för kontroll (4.1.2.2, 4.3.2.3.7, 5.4.
 });
 test('Klass 7: dosrat på kolli och förorening (4.1.9.1). Slag av förpackning och ämnen som kan smälta (4.1.3)', async () => {
   const run = await app(), r = (items, l = 'FULL', v = 'truck', m = 'CIV') => run(`last('${m}','${l}',${JSON.stringify(items)}); S.veh='${v}'; calc().req.map(q => q.t + ' [' + q.s + ']').join('\\n')`);
-  const K = /Varje kolli eller overpack: högst 2 mSv\/h på ytan\. Som komplett last: högst 10 mSv\/h.*4\.1\.9\.1\.11, 4\.1\.9\.1\.12/, F = /högst 4 Bq\/cm² .*0,4 Bq\/cm².*4\.1\.9\.1\.2, 4\.1\.9\.1\.4/, S = /är smältpunkten högst 45 °C.*\[ADR-S 4\.1\.3\.4\]/, T = /Slaget av förpackning.*tabell A kolumn 8.*4\.1\.3\.7/;
+  const K = /Varje kolli eller overpack: högst 2 mSv\/h på ytan\. Som komplett last: högst 10 mSv\/h.*4\.1\.9\.1\.11, 4\.1\.9\.1\.12/, F = /högst 4 Bq\/cm² .*0,4 Bq\/cm².*4\.1\.9\.1\.2, 4\.1\.9\.1\.4/, S = /är smältpunkten högst 45 °C.*innerbehållare av mjuk plast\. Några integrerade förpackningar.*\[ADR-S 4\.1\.3\.4\]/, T = /Slaget av förpackning.*tabell A kolumn 8.*4\.1\.3\.7/;
   for (const m of ['CIV', 'MIL']) {
     assert.match(r([['2915', '', 5]], 'FULL', 'truck', m), K); assert.match(r([['2915', '', 5]], 'FULL', 'truck', m), F); assert.match(r([['2910', '', 5]], 'FULL', 'truck', m), F); assert.doesNotMatch(r([['2910', '', 5]], 'FULL', 'truck', m), K);
   }
