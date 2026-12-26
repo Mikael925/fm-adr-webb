@@ -592,7 +592,7 @@ const SP675 = ['2211', '3314'];
 const EQL = { E1: [30, 1000], E2: [30, 500], E3: [30, 300], E4: [1, 500], E5: [1, 300] };
 const lqKg = items => clean(items.filter(i => i.e.how === 'LQ').reduce((a, i) => a + i.qty, 0));
 // Begränsad mängd (3.4), reducerad mängd (3.5) och tömda, ej rengjorda förpackningar (5.1.3, 1.1.3.5).
-const STANG = 'stäng förpackningen som tillverkaren anger. Använd bara förpackning som tål godset.', KATA = ['2814', '2900'], DESINF = 'desinficera eller sterilisera förpackningen innan ni skickar den. Ta bort etiketter och märkning, eller gör dem oläsliga.';
+const STANG = 'stäng förpackningen som tillverkaren anger. Använd bara förpackning som tål godset.', KATA = ['2814', '2900'], DESINF = 'desinficera eller sterilisera förpackningen innan ni skickar den. Ta sedan bort etiketter och märkning, eller gör dem oläsliga.';
 function howReq(items, adr, veh, mil) {
   const out = [], P = (t, s) => out.push([t, s]), g = k => items.filter(i => i.e.how === k), m = (mom, s) => (mil ? `SäkI 13 kap 2 mom ${mom}, ` : '') + s;
   const lq = g('LQ'), eq = g('EQ'), tom = g('TOM'), lim = (l, f) => [...new Set(l.map(i => `UN ${i.e.un} ${f(i.e)}`))].join(', ');
@@ -616,8 +616,8 @@ function howReq(items, adr, veh, mil) {
   if (lq.length || eq.length) P(`${lq.length && eq.length ? 'LQ och EQ' : lq.length ? 'LQ' : 'EQ'}: ${STANG}`, 'ADR-S 4.1.1.1, 4.1.1.2' + (lq.length ? ', 3.4.1 (d)' : '') + (eq.length ? ', 3.5.1.1 (c)' : ''));
   if (new Set([...lq, ...eq].map(i => i.e.un)).size > 1) P('LQ och EQ: packa aldrig ihop gods som kan reagera farligt med varandra.', 'ADR-S 4.1.1.6' + (lq.length ? ', 3.4.1 (d)' : '') + (eq.length ? ', 3.5.1.1 (c)' : ''));
   if (tom.length) {
-    P(`${unqOf(tom)}, tömd men inte rengjord: samma märkning och etiketter som när den var fylld. Stäng den som en fylld.`, veh.kind === 'tank' ? 'ADR-S 5.1.3.1, 4.3.2.4' : m(30, 'ADR-S 5.1.3.1, 4.1.1.11'));
-    const sm = tom.filter(i => KATA.includes(i.e.un));
+    const sm = tom.filter(i => KATA.includes(i.e.un)), ej = tom.filter(i => !sm.includes(i));
+    if (ej.length) P(`${unqOf(ej)}, tömd men inte rengjord: samma märkning och etiketter som när den var fylld. Stäng den som en fylld.`, veh.kind === 'tank' ? 'ADR-S 5.1.3.1, 4.3.2.4' : m(30, 'ADR-S 5.1.3.1, 4.1.1.11'));
     if (sm.length) P(`${unqOf(sm)}, tömd: ${DESINF}`, 'ADR-S 4.1.8.4');
     const f = tom.filter(i => ['2', '3', '4.1', '5.1', '6.1', '8', '9'].includes(i.e.c));
     if (f.length && veh.kind !== 'tank') P(`${unqOf(f)}, tömd: har ni tagit bort alla faror (till exempel rengjort) gäller inte ADR. Ta då bort raden.`, 'ADR-S 1.1.3.5');
@@ -1400,7 +1400,7 @@ function tomName(i, en) {
   return `${i.pk ? fmt(i.pk) + ' × ' : ''}${(en ? ['EMPTY PACKAGING', 'EMPTY RECEPTACLE', 'EMPTY IBC', 'EMPTY LARGE PACKAGING'] : ['TÖMD FÖRPACKNING', 'TÖMT KÄRL', 'TÖMD IBC-BEHÅLLARE', 'TÖMD STORFÖRPACKNING'])[k]}, ${docLab(i.e)}`;
 }
 // Fler uppgifter i godsdeklarationen (5.4.1.1.19, 5.4.1.2). Fälten sparas på varan.
-const DGX = ['kl', 'nuk', 'frm', 'akt', 'kat7', 'ti', 'fis', 'crt', 'a2', 'atg', 'ans', 'gas', 'hall', 'rest', 'p101', 'p101l', 'el1', 'gk', 'prv', 'k41', 'p99', 'brg', 'hn', 'k43', 'upp', 'k42', 'k67'];
+const DGX = ['kl', 'nuk', 'frm', 'akt', 'kat7', 'ti', 'fis', 'crt', 'a2', 'atg', 'ans', 'gas', 'hall', 'rest', 'p101', 'p101l', 'el1', 'gk', 'prv', 'k41', 'p99', 'brg', 'hn', 'k43', 'upp', 'k42', 'k67', 'kib'];
 const isR7 = e => e.c === '7' && !EXC7.includes(e.un);
 const FISS = e => isR7(e) && /FISSILT/.test(e.sv); // versaler: fissilt. "ej fissilt eller undantaget fissilt" är gemener
 const CERT7 = ['2916', '2917', '2919', '2977', '2978', '3323', '3324', '3325', '3326', '3327', '3328', '3329', '3330', '3331', '3332', '3333'];
@@ -1433,7 +1433,7 @@ function utgK(i) {
   const v = vehOf(S.veh), un = i.e.c !== '2' ? '6.7.2.19.6.1' : isKryo(i.e) ? '6.7.4.14.6.1' : '6.7.3.15.6.1';
   if (!i.avf || i.e.how) return [];
   if (v.kind === 'tank') return [['k42', '4.3.2.3.7', 'Tankens kontroll har gått ut (4.3.2.3.7 b)'], ...(v.cont ? [['k67', un, `UN-tank: kontrollen har gått ut (${un} b)`]] : [])];
-  return /I/.test(i.e.tk || '') ? [['k42', '4.1.2.2', 'IBC: kontrollen har gått ut (4.1.2.2 b)']] : [];
+  return /I/.test(i.e.tk || '') ? [['kib', '4.1.2.2', 'IBC: kontrollen har gått ut (4.1.2.2 b)']] : [];
 }
 // Avfall: får mängden uppskattas (5.4.1.1.3.2)? Nej för 1.1.3.6, klass 4.3 och ämnena i 2.1.3.5.3. Klass 6.1 FG I giftigt vid inandning: särbestämmelse 354 eller namnet. För andra 6.1 FG I en text i kravet.
 const ejUpp = e => ['1', '4.3', '5.2', '7'].includes(e.c) || (e.c === '2' && !['1950', '2037'].includes(e.un)) || (e.c === '6.2' && e.un !== '3291') || (e.c === '3' && e.cl === 'D') || (e.c === '4.1' && /^(D|SR)/.test(e.cl || '')) || (e.c === '4.2' && (e.pg === 'I' || e.un === '2870')) || (e.c === '6.1' && e.pg === 'I' && ((e.sp || []).includes(354) || /VID INANDNING|inandningsbara/.test(e.sv)));
