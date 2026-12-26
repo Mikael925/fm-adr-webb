@@ -744,3 +744,10 @@ test('Samemballering, P200 utanför klass 2 och stora tömda föremål (4.1.10, 
   for (const un of ['1051', '1052', '1745', '1746', '2495']) { assert.doesNotMatch(q([[un, '', 5]]), /typgodkänd|högst 5 år|pilarna uppåt|Fyller ni/, un); assert.match(q([[un, '', 5]]), /ventilerna ska vara stängda/, un); }
   const T = (un, v) => q([[un, '', 0, { how: 'TOM' }]], v), S8 = /stort tömt föremål/; assert.match(T('1202'), S8); for (const [un, v] of [['1202', 'tank'], ['1202', 'fobu'], ['1965', 'truck'], ['0081', 'truck']]) assert.doesNotMatch(T(un, v), S8, un + v);
 });
+test('Övningskörning, språk, stuvningsintyg och bensin från depå (bilaga S 10.8 och 17.5, 5.4.1.4.1, 5.4.2)', async () => {
+  const run = await app(), O = /Övningskör inte/, G = /gasåterföring/, B = /vidare med båt/;
+  for (const m of ['CIV', 'MIL']) { assert.match(doc(run, [['1202', '', 5]], 'truck', m).req, O); assert.match(doc(run, [['1203', '', 5]], 'tank', m).req, G); }
+  assert.doesNotMatch(doc(run, [['2908', '', 5]]).req, O); assert.doesNotMatch(run(`S.level='VALUE';S.mode='CIV';calc().req.map(q => q.t).join('|')`), O);
+  assert.match(doc(run, [['1203', '', 5]], 'tankc').req, G); for (const [un, v, x] of [['1203', 'truck'], ['1203', 'fobu'], ['1202', 'tank'], ['1203', 'tank', { how: 'TOM' }]]) assert.doesNotMatch(doc(run, [[un, '', 5, x || {}]], v).req, G, un + v);
+  for (const v of ['truck', 'hook', 'fobu']) { doc(run, [['1202', '', 5]], v); assert.match(run('dgNote()'), B, v); } for (const v of ['tank', 'tankc']) { doc(run, [['1202', '', 5]], v); const d = run('dgNote()'); assert.doesNotMatch(d, B, v); assert.match(d, /Utomlands: ta med både/); }
+});
