@@ -988,6 +988,9 @@ test('Checklista för fordonet: rött tills allt är bockat, rött igen när nå
   // Tank: siffrorna på skylten är en egen åtgärd. Byte av ämne gör den röd.
   run(`last('CIV','FULL',[['1203','',5000]]); S.veh = 'tank'; save(); tick()`); assert.equal(J('st()')[0], true); assert.match(run(`calc().req.map(q => q.t).join('\\n')`), /^Skyltar och märken för den här lasten: orange skylt fram och bak med 33 \/ 1203; miljömärke/m);
   run(`S.items[0].id = DB.rows.find(e => e.un === '1202').id; save()`); assert.ok(J('left()').some(t => /med 30 \/ 1202/.test(t))); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); assert.ok(J('left()').some(t => /^Ta bort eller täck/.test(t)));
+  // FoBu: miljömärket på behållaren hör också till fordonet. Smält ämne i tank: märke för temperatur.
+  run(`last('CIV','FULL',[['1149','',500]]); S.veh = 'fobu'; save(); tick(); S.items[0].env = true; save()`); assert.equal(J('st()')[0], false); assert.ok(J('left()').some(t => /varje IBC med UN 1149: .* och miljömärke på två/.test(t)));
+  run(`last('CIV','FULL',[]); S.items = [{ id: DB.rows.find(e => hotOf(e) === 1 && vehBlock([{ e, qty: 50, id: e.id }], 'tank', { conf: [] }) === null).id, qty: 50, name: '', pcs: 0, kgpc: 0 }]; S.veh = 'tank'; save()`); assert.ok(J('left()').some(t => /märke för förhöjd temperatur om UN \d{4} är minst 100 °C/.test(t)));
   // Aldrig grönt när lasten är fel eller mängd saknas.
   for (const c of [`last('CIV','VALUE',[['1203','',5000]])`, `last('CIV','VALUE',[['1202','',0]])`, `last('MIL','FULL',[['0081','',50],['1203','',300]])`]) { run(`${c}; save(); tick()`); const [d, n, a] = J('st()'); assert.equal(n, a); assert.equal(d, false, c); assert.match(run('reqList(calc())'), /chklist todo"[^]*Fel i lasten/); }
   // Bockar gäller i 12 timmar. En tid i framtiden (fel klocka) gäller inte.
@@ -1004,7 +1007,8 @@ test('Checklista: varje ämne, nivå och fordon har en egen ruta för varje åtg
       if (new Set(k).size !== k.length) bad.push(['dubbel', e.un, S.veh]);
       if ((h.match(/type="checkbox"/g) || []).length !== rows.length) bad.push(['rutor', e.un, S.veh]);
       const mk = marking(r), t = rows.map(q => q.t).join(); for (const p of [...(mk.front && mk.front.length ? [mk.front] : []), ...mk.side]) if (!t.includes(p.join(' / '))) bad.push(['siffror', e.un, S.veh]);
-      if (mk.plc.includes('M') && !/miljömärke på/.test(t)) bad.push(['miljö', e.un, S.veh]); if (mk.plc.includes('H') && !/förhöjd temperatur/.test(t)) bad.push(['hett', e.un, S.veh]); }
+      if (mk.plc.includes('M') && !/miljömärke på/.test(t)) bad.push(['miljö', e.un, S.veh]); if (mk.plc.includes('H') && !/förhöjd temperatur/.test(t)) bad.push(['hett', e.un, S.veh]);
+      if (mk.txt.some(x => /förhöjd temperatur/.test(x[0])) && !/förhöjd temperatur/.test(t)) bad.push(['smält', e.un, S.veh]); for (const b of mk.ibc) if (!t.includes('varje IBC med UN ' + b.un + ': ')) bad.push(['ibc', e.un, S.veh]); }
     return JSON.stringify(bad.slice(0, 9)); })()`));
   assert.deepEqual(bad, []);
 });

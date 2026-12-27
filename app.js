@@ -1004,6 +1004,7 @@ function markBase(r) {
   if (tankV) {
     const at = cont ? 'på tankcontainerns alla fyra sidor' : 'på båda långsidor och bak', how = `märke för förhöjd temperatur (röd triangel med termometer, sida minst 25 cm) ${at}`, h2 = r.items.filter(i => hotOf(i.e) === 2), h1 = r.items.filter(i => hotOf(i.e) === 1);
     if (h2.length) T(`${unqOf(h2)}: ${how}.`, 'ADR-S 5.3.3');
+    m.hot1 = h1.map(i => i.e.un);
     if (h1.length) T(`${unqOf(h1)}: ${how}, om ämnet är minst 100 °C.`, 'ADR-S 5.3.3');
   }
   if (v === 'trailer' || v === 'hook') T(`Uppställt ${v === 'hook' ? 'växelflak' : 'släp'} med farligt gods i Sverige: orange skyltar, storetiketter och märken som krävs ska sitta kvar.`, sk('ADR-S bilaga S 10.2', '49'));
@@ -1141,7 +1142,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
-  { v: '0.17.0', d: '2026-12-27', ny: ['"Åtgärder på fordonet" är en checklista. Bocka varje åtgärd när den är klar. Rubriken pulserar rött tills allt är klart, sedan grönt.', 'Ändrar du lasten så att något nytt ska göras på fordonet, blir rubriken röd igen. Det nya är inte bockat.', 'Bockarna tas bort efter 12 timmar, eller när du trycker på "Börja om".', 'Ny rad i listan: siffror på orange skyltar, miljömärke och märke för förhöjd temperatur, när lasten kräver dem.'] },
+  { v: '0.17.0', d: '2026-12-27', ny: ['"Åtgärder på fordonet" är en checklista. Bocka varje åtgärd när den är klar. Rubriken pulserar rött tills allt är klart, sedan grönt.', 'Ändrar du lasten så att något nytt ska göras på fordonet, blir rubriken röd igen. Det nya är inte bockat.', 'Bockarna tas bort efter 12 timmar, eller när du trycker på "Börja om".', 'Ny rad i listan: siffror på orange skyltar, miljömärke, märke för förhöjd temperatur och märkning av IBC-behållare på fordonet, när lasten kräver dem.'] },
   { v: '0.16.2', d: '2026-12-27', fix: ['"Viktigt för lasten" är nu också en rullgardin. Alla rullgardiner är stängda från början. Knappen "Öppna alla" är borttagen.'] },
   { v: '0.16.1', d: '2026-12-27', fix: ['Motor eller maskin som last: texten visar nu rätt rubrik för etiketter på maskinen.'] },
   { v: '0.16.0', d: '2026-12-27', ny: ['Listan med krav är delad i rullgardiner. "Åtgärder på fordonet" är överst och öppen. Tryck på de andra för att öppna dem, till exempel "Övervakningsregler".', 'Det som är viktigast för lasten syns alltid.', 'Samma delar finns i PDF.'] },
@@ -1318,16 +1319,17 @@ function addResults() {
 }
 
 // ---------- Checklista: Åtgärder på fordonet ----------
-// Rad för det som bara stod i "Fordonet och märkning": siffror på skyltarna, miljömärke och märke för förhöjd temperatur.
+// Rad för det som bara stod i "Fordonet och märkning": siffror på skyltarna, miljömärke, märke för förhöjd temperatur och märkning av FoBu (IBC).
 // q.k = det som en bock också beror på, utöver texten. Ändras det, ska raden kontrolleras igen.
 function signReq(r) {
   const m = marking(r), p = [], x = l => l.map(a => a.join(' / ')).join(', ');
   if (m.front && m.front.length) p.push(`orange skylt fram och bak med ${x([m.front])}`);
   if (m.side.length) p.push(`sifferskylt på båda sidor av varje tank eller tankfack (${x(m.side)})`);
   if (m.plc.includes('M')) p.push('miljömärke på samma platser som storetiketterna');
-  if (m.plc.includes('H')) p.push('märke för förhöjd temperatur');
-  if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning" längre upp.`, s: ['ADR-S 5.3.2.1', m.plc.includes('H') && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
-  const sign = JSON.stringify([m.front, m.side, m.parts]), load = [...new Set(r.items.map(i => i.e.id + (i.e.how || '')))].sort().join();
+  if (m.plc.includes('H')) p.push('märke för förhöjd temperatur'); else if (m.hot1 && m.hot1.length) p.push(`märke för förhöjd temperatur om UN ${[...new Set(m.hot1)].join(', ')} är minst 100 °C`);
+  m.ibc.forEach(b => p.push(`varje IBC med UN ${b.un}: "UN ${b.un}" och etikett ${b.l.filter(l => l !== 'M').join(', ')}${b.l.includes('M') ? ' och miljömärke' : ''} på två motstående sidor`));
+  if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning" längre upp.`, s: 'ADR-S ' + [m.ibc.length && '5.2.1.4, 5.2.2.1.7', ((m.front && m.front.length) || m.side.length) && '5.3.2.1', (m.plc.includes('H') || (m.hot1 && m.hot1.length)) && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
+  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = [...new Set(r.items.map(i => i.e.id + (i.e.how || '')))].sort().join();
   r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; });
 }
 // Bockarna: { nyckel: tid }. Nyckeln har fordonet och hela texten, så att en ändrad åtgärd inte är bockad.
