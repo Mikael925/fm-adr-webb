@@ -1104,3 +1104,13 @@ test('Räkna: 0 poäng visar orsak och källa', async () => {
   for (const m of ['CIV', 'MIL']) assert.equal(run(`S.mode = '${m}'; S.level = 'VALUE'; DB.rows.filter(e => { S.items = [{ id: e.id, qty: 5, name: '', pcs: 0, kgpc: 0 }]; const r = calc(), i = r.items[0], t = ptsTxt(i, r); return (ptsOf(i) === 0 && !/Källa:|ADR-S 5\\.5/.test(t)) || /0 poäng är rätt/.test(t) !== (catOf(i.e) === 4); }).map(e => e.un).join()`), '', m);
   run(`last('MIL','FULL',[['0012','',800]])`); assert.match(run('viewRakna()'), R);
 });
+
+test('Räkna: "Töm lasten" ligger överst och frågar först', async () => {
+  const run = await app(), src = read('app.js');
+  run(`last('CIV','VALUE',[['1202','',5]])`); const h = run('viewRakna()');
+  assert.equal(h.match(/data-act="clear"/g).length, 1); assert.ok(h.indexOf('data-act="clear"') < h.indexOf('</h1>'));
+  run(`last('CIV','VALUE',[])`); assert.doesNotMatch(run('viewRakna()'), /data-act="clear"/);
+  // Knappen öppnar bara frågan. Bara "Ja" tömmer lasten.
+  const ask = src.match(/case 'clear': (.*)/)[1]; assert.match(ask, /^sheet\(.*Är du säker\?.*data-act="close">Nej.*data-act="clearyes">Ja/); assert.doesNotMatch(ask, /S\.items = /);
+  assert.match(src, /case 'clearyes': S\.items = \[\]; S\.tpl = null; closeSheet\(\); save\(\); render\(\);/);
+});

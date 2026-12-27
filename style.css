@@ -80,3 +80,6 @@ button.tb{background:none;min-height:48px}.hist{margin:4px 0 0;padding-left:20px
 /* Långa ämnesnamn bryts, så att sidan inte blir bredare än skärmen */
 .card,.hit,.para,details>div{overflow-wrap:anywhere}
 td,th,.card.item .qty .muted{overflow-wrap:normal}@media(max-width:345px){.card.item .qty input{flex:0 1 66px;min-width:66px;padding:0}}
+/* Töm lasten: röd, överst i Räkna */
+.tom{background:#991b1b;border-color:#ef4444;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.tom svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
+h1.wrap{flex-wrap:wrap}@media(max-width:345px){h1.wrap .small{padding:0 8px;font-size:14px}}
