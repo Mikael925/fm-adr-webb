@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.15.7';
+const VERSION = '0.15.8';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -167,7 +167,7 @@ function calc() {
   }
   const slack = () => R(`Brandsläckare: hel plomb, och datum för nästa kontroll får inte ha gått ut.${mil ? ' Kontrollerad inom 1 år.' : ''} Lätt att nå och skyddad mot väder.${mil || level === 'FULL' ? ' Alla i besättningen ska kunna använda den.' : ''}`, [mil && 'SäkI 13 kap 2 mom 40', level !== 'SPECIAL' && 'ADR-S 8.1.4.4, 8.1.4.5' + (level === 'FULL' ? ', 8.3.2' : '')].filter(Boolean).join(', '));
   if (level !== 'FULL') {
-    R('Minst 1 brandsläckare, 2 kg pulver.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 40' : 'ADR-S 1.1.3.6.2, 8.1.4.2');
+    R('Minst 1 brandsläckare med ABC-pulver, minst 2 kg.', mil ? 'SäkI 13 kap 1 mom 44, kap 2 mom 40' : 'ADR-S 1.1.3.6.2, 8.1.4.2');
     slack();
     if (!lvlOver) R('Inga orange skyltar på fordonet.', mil ? 'SäkI 13 kap 1 mom 44' : 'ADR-S 1.1.3.6.2');
     if (mil) R('Föraren: minst utbildning för värdeberäknad mängd. Ta med bevis: förarbevis med "FM FG 1000" eller utbildningsintyg. Behörigheten gäller i 10 år, med minst en repetitionsutbildning under tiden.', 'SäkI 13 kap 1 mom 17, 19, 21, 44');
@@ -180,7 +180,7 @@ function calc() {
   } else {
     if (!exc) R('Orange skylt fram och bak (reflekterande).', mil ? 'SäkI 13 kap 2 mom 43' : 'ADR-S 5.3.2');
     if (!exc) R(`Ta bort eller täck orange skyltar, storetiketter, miljömärken och stora LQ-märken som inte hör till lasten eller till rester av den. Gör det också efter lossningen. Täcker ni en orange skylt ska täckningen tåla brand i 15 minuter.${tankV ? ' Tömd, ej rengjord tank: skyltarna och storetiketterna ska sitta kvar.' : ''}`, (mil ? `SäkI 13 kap 2 mom 50${veh.kind === 'pkg' ? '' : ', 125'}, ` : '') + 'ADR-S 3.4.15, 5.3.1.1.6, 5.3.2.1.8' + (tankV ? ', 5.3.1.6.1, 5.3.2.1.7' : ''));
-    R('Minst 2 brandsläckare med pulver. ' + (S.heavy ? 'Totalt minst 12 kg, varav en på minst 6 kg.' : 'Totalvikt högst 3,5 t: totalt minst 4 kg. 3,5–7,5 t: totalt minst 8 kg, varav en på minst 6 kg.') + ' Varje släckare minst 2 kg.', (mil ? 'SäkI 13 kap 2 mom 40, ' : '') + 'ADR-S 8.1.4.1');
+    R('Minst 2 brandsläckare med ABC-pulver, varje på minst 2 kg. ' + (S.heavy ? 'Totalt minst 12 kg, varav en på minst 6 kg.' : 'Räkna högsta tillåtna totalvikt för bil och släp tillsammans. Högst 3,5 t: totalt minst 4 kg. Över 3,5 t till och med 7,5 t: totalt minst 8 kg, varav en på minst 6 kg. Över 7,5 t: totalt minst 12 kg, varav en på minst 6 kg.'), (mil ? 'SäkI 13 kap 2 mom 40, ' : '') + 'ADR-S 8.1.4.1');
     slack();
     R('Utrustning: 1 stoppklots per fordon, 2 varningsanordningar. Per person: varselväst, ficklampa, skyddshandskar, ögonskydd.', mil ? 'SäkI 13 kap 2 mom 41, ADR-S 8.1.5.2' : 'ADR-S 8.1.5.2');
     const labs = i => { const l = labelsOf(i.e); return l.length ? l : [i.e.c]; }, has = (...x) => adr.some(i => labs(i).some(l => x.includes(l.replace(/^9A$/, '9'))));
@@ -1132,6 +1132,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.15.8', d: '2026-12-27', fix: ['Brandsläckare: appen visar nu alla viktgränser, också över 7,5 ton. Vikten gäller bil och släp tillsammans.'] },
   { v: '0.15.7', d: '2026-12-27', fix: ['Begränsad och reducerad mängd (LQ och EQ): glas med frätande vätska, overpack, hur mycket ni får fylla, och säker lastning.', 'Kollin som inte tål fukt: täckt fordon eller presenning.', 'Kontrollera också före lossning, och rengör fordonet om något har läckt ut.'] },
   { v: '0.15.6', d: '2026-12-27', fix: ['Märkning av kollin: storlek, overpack, miljömärke, IBC-behållare, ammunition, gasflaskor, radioaktivt gods och bärgning.', 'Tank: ämnen som kan reagera farligt med varandra får inte vara i fack bredvid varandra.', 'Ta bort eller täck skyltar som inte gäller.', 'Fel under resan: när ni ska stanna.', 'Lasta varsamt, och skydda känsliga ämnen mot sol och värme.'] },
   { v: '0.15.5', d: '2026-12-27', fix: ['Radioaktivt gods (klass 7): högsta strålning på varje kolli, och högsta förorening på utsidan.', 'Förpackning: slaget ska vara tillåtet för godset. Fasta ämnen som kan smälta på vägen har egna krav.'] },
@@ -1255,7 +1256,7 @@ function viewRakna() {
   const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
   h += `<div class="ctl"><div class="seg sm"><button data-act="mode" data-v="MIL" class="${S.mode === 'MIL' ? 'on' : ''}">Militär</button><button data-act="mode" data-v="CIV" class="${S.mode === 'CIV' ? 'on' : ''}">Civil</button></div>
   <button class="dd" data-act="lvlsheet"><span class="muted">Nivå:</span> <b>${LV[r.level]}</b><span class="sp"></span>▾</button>
-  <div class="row2"><button data-act="tgltank" class="${isTank(S.veh) ? 'on' : ''}${isTank(S.veh) && r.block ? ' forb' : ''}">${isTank(S.veh) ? '☑ ' + vehOf(S.veh).t : '☐ Tank'}</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '☑' : '☐'} Fordon &gt;7,5 t</button></div></div>`;
+  <div class="row2"><button data-act="tgltank" class="${isTank(S.veh) ? 'on' : ''}${isTank(S.veh) && r.block ? ' forb' : ''}">${isTank(S.veh) ? '☑ ' + vehOf(S.veh).t : '☐ Tank'}</button><button data-act="tglheavy" class="${S.heavy ? 'on' : ''}">${S.heavy ? '☑' : '☐'} Totalvikt &gt;7,5&nbsp;t inkl.&nbsp;släp</button></div></div>`;
   h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
