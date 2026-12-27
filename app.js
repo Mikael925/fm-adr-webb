@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.17.2';
+const VERSION = '0.18.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1147,6 +1147,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.18.0', d: '2026-12-27', ny: ['"Papper", "Lastning och lossning" och "Kollin och märkning" är nu också checklistor med rutor. Varje rubrik är röd tills allt i den är bockat, sedan grön.', 'Ändrar du lasten ska du kontrollera kollina, lastningen och godsdeklarationen igen.', 'Knappen "Återställ" tar bort bockarna i alla checklistor.'] },
   { v: '0.17.2', d: '2026-12-27', fix: ['Checklistan för fordonet har fler rader: skyltar utanpå fordonet när containerns inte syns, varningstext på lastdörrar för gas, märke för torris och gasbehandling, och skyltar på släp som kopplas loss eller ställs upp.', 'Ändrar du mängden ska du kontrollera fordonet före lastning igen.', 'Gamla bockar försvinner efter 12 timmar också när sidan är öppen.', 'Skylt med siffror fram och bak: listan säger när det inte räcker.'] },
   { v: '0.17.1', d: '2026-12-27', fix: ['Checklistan för fordonet: knappen "Återställ" är mindre och ligger ovanför listan. Appen frågar "Är du säker?" innan bockarna tas bort.'] },
   { v: '0.17.0', d: '2026-12-27', ny: ['"Åtgärder på fordonet" är en checklista. Bocka varje åtgärd när den är klar. Rubriken pulserar rött tills allt är klart, sedan grönt.', 'Ändrar du lasten så att något nytt ska göras på fordonet, blir rubriken röd igen. Det nya är inte bockat.', 'Bockarna tas bort efter 12 timmar, eller när du trycker på "Börja om".', 'Ny rad i listan: siffror på orange skyltar, miljömärke, märke för förhöjd temperatur och märkning av IBC-behållare på fordonet, när lasten kräver dem.'] },
@@ -1245,7 +1246,7 @@ const PDFTXT = '<div class="muted lokal">🔒 PDF:en skickas inte till webbplats
 function privBox() {
   return `<details class="grp"><summary>🔒 Så sparas dina uppgifter</summary><div>
     <div class="para"><b>Bara du har dem</b>Det du skriver sparas bara i din egen telefon eller dator. Det sparas inte på webbplatsen. Ingen annan på nätet kan se det.<br>• Andra som öppnar webbplatsen ser inte det du har skrivit.<br>• Skriver du i telefonen, syns det inte i datorn.<br>• Andra får uppgifterna bara om du själv skickar dem, t.ex. som PDF.</div>
-    <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Bockar i checklistan för fordonet<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
+    <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Bockar i checklistorna<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
     <div class="para"><b>Så länge finns uppgifterna kvar</b>Tills du ändrar eller raderar dem, tömmer webbläsarens data eller tar bort appen. Safari kan radera dem om du inte öppnar sidan på en vecka. Lägg därför till appen på hemskärmen, se Tips.</div>
     <div class="para"><b>Andra kan se dem på din telefon eller dator</b>Den som lånar din telefon eller dator kan öppna appen och se uppgifterna. Radera dem först, med knappen längst ner.</div>
     <div class="para"><b>PDF</b>PDF:en görs i din telefon eller dator. Den skickas inte till webbplatsen. Du väljer själv var den sparas och vem som får den. Väljer du iCloud eller Google Drive, finns den också där. PDF:en är en egen fil. Knappen här raderar den inte, så ta bort den själv.</div>${window.FmAndroid ? `
@@ -1325,7 +1326,8 @@ function addResults() {
   return (hint ? `<div class="card">${esc(hint[1])}${src(hint[3])}</div>` : '') + (isUn(q) ? tabA + eget : eget + tabA);
 }
 
-// ---------- Checklista: Åtgärder på fordonet ----------
+// ---------- Checklistor ----------
+const CHK = ['U', 'P', 'L', 'K']; // grupper i GRP med rutor (användaren 2026-12-27)
 // Rad för det som bara stod i "Fordonet och märkning": siffror på skyltarna, miljömärke, märke för förhöjd temperatur och märkning av FoBu (IBC).
 // q.k = det som en bock också beror på, utöver texten. Ändras det, ska raden kontrolleras igen.
 function signReq(r) {
@@ -1341,30 +1343,31 @@ function signReq(r) {
   if (V.v === 'tankc' && m.side.length) U('Syns sifferskyltarna på tankcontainerns sidor inte utanför fordonet: sätt samma orange skyltar på fordonets långsidor. Behövs inte om tanken är högst 3000 liter.', 'ADR-S 5.3.2.1.5');
   if (m.full && V.v === 'trailer') U(`Kopplas släpet loss under transporten: släpet ska ha orange skylt bak.${mil ? ' Uppställt släp med farligt gods i Sverige: skylt även fram.' : ''}`, 'ADR-S 5.3.2.1.1', '43, 49');
   if (m.full && (V.v === 'trailer' || V.v === 'hook')) U(`Ställer ni upp ${V.v === 'hook' ? 'växelflaket' : 'släpet'} med farligt gods i Sverige: låt orange skyltar, storetiketter och märken som krävs sitta kvar.`, 'ADR-S bilaga S 10.2', '49');
-  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = r.items.map(i => [i.e.id, i.e.how || '', i.qty].join(' ')).sort().join();
-  r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; });
+  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = r.items.map(i => [i.e.id, i.e.how || '', i.qty, i.pk || '', i.pkd || ''].join(' ')).sort().join();
+  r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; else if (q.g === 'K' || q.g === 'L' || (q.g === 'P' && !/^(Skriftliga instruktioner|Certifikat om godkännande)/.test(q.t))) q.k = load; }); // ny last: nya kollin och nya papper
 }
-// Bockarna: { nyckel: tid }. Nyckeln har fordonet och hela texten, så att en ändrad åtgärd inte är bockad.
+// Bockarna: { nyckel: tid }. Nyckeln har fordonet (för kollin bara slaget: kollin, IBC eller tank) och hela texten, så att en ändrad åtgärd inte är bockad.
 const CHK_H = 12; // timmar som en bock gäller. En gammal bock får inte visa grönt vid nästa körning.
-const chkKey = q => [S.veh, q.t, q.k].join('|');
-const chkRows = r => r.items.length ? r.req.filter(q => q.g === 'U') : [];
+const chkKey = q => [q.g === 'K' ? vehOf(S.veh).kind : S.veh, q.t, q.k].join('|'); // kollin är samma på ett annat fordon, men inte i FoBu eller tank
+const chkRows = (r, g) => r.items.length ? r.req.filter(q => g ? q.g === g : CHK.includes(q.g)) : [];
 function chkGet() { const n = Date.now(); return Object.fromEntries(Object.entries(store.get('chk', {})).filter(([, t]) => t <= n && n - t < CHK_H * 36e5)); }
 // Åtgärder som inte längre finns i listan tappar bocken. Kommer de tillbaka ska de göras igen.
 function chkPrune() { const c = chkGet(), k = new Set(chkRows(calc()).map(chkKey)); store.set('chk', Object.fromEntries(Object.entries(c).filter(([x]) => k.has(x)))); }
 // Grönt bara när allt är bockat och lasten är tillåten (r.over: fel i lasten, eller mängd saknas).
-function chkState(r) {
-  const c = chkGet(), rows = chkRows(r), n = rows.filter(q => c[chkKey(q)]).length, all = n === rows.length;
-  return { c, n, done: all && !r.over, txt: !all ? `${n} av ${rows.length} klara` : r.over ? 'Fel i lasten' : `✓ Alla ${n} klara` };
+function chkState(r, g) {
+  const c = chkGet(), rows = chkRows(r, g), n = rows.filter(q => c[chkKey(q)]).length, all = n === rows.length;
+  return { n, done: all && !r.over, txt: !all ? `${n} av ${rows.length} klara` : r.over ? 'Fel i lasten' : `✓ Alla ${n} klara` };
 }
 
 // Kraven i rullgardiner. Alla är stängda från början (användaren 2026-12-27). S.grp är de som är öppna. "Övrigt" syns alltid.
 function reqList(r) {
   const G = reqGroups(r.req), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
-  const st = chkState(r), chk = x => x.k === 'U' && r.items.length > 0;
-  const box = q => `<label class="card row"><input type="checkbox" data-act="chk" data-k="${esc(chkKey(q))}"${st.c[chkKey(q)] ? ' checked' : ''}><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></label>`;
-  const uBody = x => `<p class="muted">Bocka när åtgärden är klar. Gäller den senare (till exempel parkering), eller inte ditt fordon: bocka när du har läst den. Ny transport eller nytt fordon? Tryck på Återställ. Bockarna tas bort efter ${CHK_H} timmar.</p>${r.over ? '<p class="no">Lasten har ett fel eller saknar mängd. Listan blir inte grön förrän det är rättat.</p>' : ''}${x.rows.map(box).join('')}${lokal('Bockarna sparas', 'dem')}`;
+  const c = chkGet(), chk = x => CHK.includes(x.k) && r.items.length > 0;
+  const box = q => `<label class="card row"><input type="checkbox" data-act="chk" data-k="${esc(chkKey(q))}"${c[chkKey(q)] ? ' checked' : ''}><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></label>`;
+  const chkBody = x => `<p class="muted">Bocka när punkten är klar. Gäller den senare (till exempel parkering), eller gäller den inte er: bocka när du har läst den. Ny transport eller nytt fordon? Tryck på Återställ. Bockarna tas bort efter ${CHK_H} timmar.</p>${x.k !== 'U' && G.some(y => y.k === '!') ? `<p><b>Läs också "${GRP['!']}".</b>${r.req.some(q => /!$/.test(q.g || '') && /^Lastsäkra/.test(q.t)) ? ' Där står till exempel hur ni lastsäkrar.' : ''}</p>` : ''}${r.over ? '<p class="no">Lasten har ett fel eller saknar mängd. Listan blir inte grön förrän det är rättat.</p>' : ''}${x.rows.map(box).join('')}${lokal('Bockarna sparas', 'dem')}`;
   return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>`
-    + G.map(x => (chk(x) ? '<div class="chkreset"><button class="small" data-act="chkask">↺ Återställ</button></div>' : '') + (x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req${chk(x) ? ` chklist ${st.done ? 'done' : 'todo'}` : ''}" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${chk(x) ? st.txt : x.rows.length + ' st'}</span></summary><div>${chk(x) ? uBody(x) : x.rows.map(row).join('')}</div></details>`)).join('');
+    + (G.some(chk) ? '<div class="chkreset"><button class="small" data-act="chkask">↺ Återställ</button></div>' : '')
+    + G.map(x => { const st = chk(x) && chkState(r, x.k); return x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req${chk(x) ? ` chklist ${st.done ? 'done' : 'todo'}` : ''}" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${chk(x) ? st.txt : x.rows.length + ' st'}</span></summary><div>${chk(x) ? chkBody(x) : x.rows.map(row).join('')}</div></details>`; }).join('');
 }
 function viewSummary() {
   const r = calc();
@@ -1813,7 +1816,7 @@ async function updateApp() {
 }
 // ---------- Popup ----------
 function sheet(html, foot = `<button class="big" data-act="close">Stäng</button>`) { $('#sheet-body').innerHTML = html + foot; $('#sheet').hidden = false; }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() { $('#sheet').hidden = true; chkOld(); } // godsdeklarationen kan ha ändrat antal kollin
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   sheet(`<h2>Mallar</h2>${lokal('Mallarna sparas', 'dem')}<div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
@@ -1892,7 +1895,7 @@ document.addEventListener('click', ev => {
     case 'dghall': if (it.hall === '-') delete it.hall; else it.hall = '-'; save(); dgSheet(); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': sumPdf(); break;
-    case 'chkask': sheet('<h2>Är du säker?</h2><p>Alla bockar i "Åtgärder på fordonet" tas bort. Lasten ändras inte.</p><div class="row"><button class="grow" data-act="chkno">Nej</button><button class="grow" data-act="chkclr">Ja</button></div>', ''); break;
+    case 'chkask': sheet('<h2>Är du säker?</h2><p>Alla bockar i alla checklistor tas bort. Lasten ändras inte.</p><div class="row"><button class="grow" data-act="chkno">Nej</button><button class="grow" data-act="chkclr">Ja</button></div>', ''); break;
     case 'chkno': closeSheet(); break;
     case 'chkclr': store.set('chk', {}); closeSheet(); render(); toast('Alla bockar är borttagna'); break;
     case 'wipe': if (confirm('Radera alla dina uppgifter i den här telefonen eller datorn?\n\nLast, mallar, egen lista, godsdeklaration, underskrift, bockar och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
@@ -1908,7 +1911,7 @@ document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.act, i = +t.dataset.i;
   if (a === 'chk') { // ändra bara rubriken, så att sidan inte hoppar
     const c = chkGet(); if (t.checked) c[t.dataset.k] = Date.now(); else delete c[t.dataset.k]; store.set('chk', c);
-    const st = chkState(calc()), d = t.closest('details'); d.classList.toggle('done', st.done); d.classList.toggle('todo', !st.done); d.querySelector('summary .muted').textContent = st.txt;
+    const d = t.closest('details'), st = chkState(calc(), d.dataset.g); d.classList.toggle('done', st.done); d.classList.toggle('todo', !st.done); d.querySelector('summary .muted').textContent = st.txt;
   }
   else if (a === 'setqty') { S.items[i].qty = Math.max(0, num(t.value)); setPcs(S.items[i]); save(); render(); }
   else if (a === 'setpcs') { const x = S.items[i]; x.pcs = Math.max(0, num(t.value)); x.qty = clean(x.pcs * x.kgpc); save(); render(); }
