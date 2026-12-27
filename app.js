@@ -516,7 +516,10 @@ function loadReq(items, level, veh, mil, exc, exr) {
     if (full && vat.length) P(`Tank eller tankfack över 7,5 m³ utan skiljeväggar eller skvalpskott: fyll minst 80 % eller ${mil ? 'mindre än' : 'högst'} 20 %. Följ också högsta tillåtna fyllnadsgrad.${mil ? '' : ' Gäller inte mycket trögflytande vätskor (minst 2680 mm²/s).'}`, m('110, 127', 'ADR-S 4.3.2.2.4'));
     return out;
   }
-  if (full && !exc && (v(1).length || items.some(i => !isFlaska(i.e) && (veh.kind !== 'ibc' || !inTank(i.e, 'fobu'))))) P(`${v(1).length ? unqOf(v(1)) + ', och kollin' : 'Kollin'} som inte tål fukt, till exempel papplådor: ${veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning'}.`, m(52, 'ADR-S 7.2.2' + (v(1).length ? ', 7.2.4 V1' : '')));
+  if (full && !exc && (v(1).length || items.some(i => !isFlaska(i.e) && (veh.kind !== 'ibc' || !inTank(i.e, 'fobu'))))) {
+    const T = veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning';
+    P(v(1).length ? `${unqOf(v(1))}: alltid ${T}. Det gäller också andra kollin som inte tål fukt, till exempel papplådor.` : `Kollin som inte tål fukt, till exempel papplådor: ${T}.`, m(52, 'ADR-S 7.2.2' + (v(1).length ? ', 7.2.4 V1' : '')));
+  }
   // V-koder. V5 gäller också vid 1.1.3.6 (1.1.3.6.2).
   const ut = veh.cont ? 'sluten container' : 'täckt fordon';
   if (full) {
