@@ -1032,10 +1032,10 @@ test('Checklista: märken som sitter på fordonet har egna rutor', async () => {
 
 test('Checklistor för papper, lastning och kollin', async () => {
   const run = await app(), J = c => JSON.parse(run(`JSON.stringify(${c})`));
-  run(`const tickAll = () => store.set('chk', Object.fromEntries(chkRows(calc()).map(q => [chkKey(q), Date.now()]))), klar = () => CHK.map(g => chkState(calc(), g).done);
+  run(`const tickAll = () => store.set('chk', Object.fromEntries(chkRows(calc()).map(q => [chkKey(q), Date.now()]))), klar = () => ['U', 'P', 'L', 'K'].map(g => chkState(calc(), g).done);
     const kvar = () => { const c = chkGet(); return chkRows(calc()).filter(q => !c[chkKey(q)]).map(q => q.g + ' ' + q.t); };`);
   run(`last('CIV','FULL',[['1202','',200]]); save()`); const h = run('reqList(calc())');
-  for (const g of ['U', 'P', 'L', 'K']) assert.match(h, new RegExp(`class="req chklist todo" data-g="${g}"`)); for (const g of ['!', 'F']) assert.match(h, new RegExp(`class="req" data-g="${g}"`));
+  for (const g of ['U', '!', 'P', 'L', 'K']) assert.match(h, new RegExp(`class="req chklist todo" data-g="${g}"`)); for (const g of ['F']) assert.match(h, new RegExp(`class="req" data-g="${g}"`));
   assert.equal(h.match(/data-act="chkask"/g).length, 1);
   // Varje lista har sin egen färg.
   run(`store.set('chk', Object.fromEntries(chkRows(calc(), 'P').map(q => [chkKey(q), Date.now()])))`); assert.deepEqual(J('klar()'), [false, true, false, false]);
@@ -1048,12 +1048,19 @@ test('Checklistor för papper, lastning och kollin', async () => {
   run(`tickAll(); S.veh = 'fobu'; save()`); assert.equal(J('klar()')[3], false); run(`tickAll(); S.items[0].pk = 900; save()`); assert.deepEqual(J('klar()'), [false, false, false, false]);
   // Papper: bara skriftliga instruktioner och fordonets certifikat behåller bocken vid ny last.
   for (const c of [`last('CIV','FULL',[['1203','',5000],['1202','',500]]); S.veh = 'tank'`, `last('CIV','VALUE',[['1202','',5,{ how: 'LQ' }]])`, `last('CIV','FULL',[['0336','',50]])`]) { run(`${c}; save(); tickAll(); S.items[0].qty += 1; save()`); const l = new Set(J('kvar()')); for (const t of J(`chkRows(calc(), 'P').map(q => 'P ' + q.t)`)) assert.equal(l.has(t), !/^P (Skriftliga instruktioner|Certifikat om godkännande)/.test(t), t); }
-  // Lastsäkring står i "Viktigt för lasten": listorna säger det.
-  run(`last('CIV','FULL',[['1202','',200]])`); assert.equal(run('reqList(calc())').match(/Läs också "Viktigt för lasten"/g).length, 3); assert.match(run('reqList(calc())'), /hur ni lastsäkrar/);
-  run(`last('CIV','FULL',[['1203','',5000]]); S.veh = 'tank'`); assert.match(run('reqList(calc())'), /Läs också "Viktigt för lasten"/); assert.doesNotMatch(run('reqList(calc())'), /hur ni lastsäkrar/);
   // Fel i lasten: ingen lista är grön. LQ utan krav på fordonet: knappen Återställ finns ändå.
   run(`last('CIV','VALUE',[['1203','',5000]]); save(); tickAll()`); assert.deepEqual(J('klar()'), [false, false, false, false]);
   run(`last('CIV','VALUE',[['1202','',5,{ how: 'LQ' }]]); save()`); assert.match(run('reqList(calc())'), /chkask/);
 });
 
 test('Långa ämnesnamn bryts i korten', () => { assert.match(read('style.css'), /\.card,\.hit,\.para,details>div\{overflow-wrap:anywhere\}/); });
+
+test('Checklista: "Viktigt för lasten"', async () => {
+  const run = await app(), J = c => JSON.parse(run(`JSON.stringify(${c})`));
+  run(`const T = () => { store.set('chk', Object.fromEntries(chkRows(calc()).map(q => [chkKey(q), Date.now()]))); }, V = () => { const c = chkGet(); return chkRows(calc(), '!').filter(q => !c[chkKey(q)]).map(q => q.t); }`);
+  for (const m of ['CIV', 'MIL']) { run(`last('${m}','FULL',[['1202','',200]]); save()`); assert.equal(J(`chkState(calc(), '!').done`), false); assert.ok(J('V()').some(t => /^Lastsäkra/.test(t)));
+    run('T()'); assert.equal(J(`chkState(calc(), '!').done`), true); assert.doesNotMatch(run('reqList(calc())'), /chklist todo/);
+    // Ny last: lastsäkra och kontrollera kollina igen. Rökförbudet är samma.
+    run('S.items.push({ ...S.items[0], qty: 5 }); save()'); const v = J('V()'); assert.ok(v.some(t => /^Lastsäkra/.test(t))); assert.ok(v.some(t => /^Kontrollera att kollina är hela/.test(t))); assert.ok(!v.some(t => /^Rök inte|^Ser ni ett fel/.test(t))); }
+  assert.doesNotMatch(run('reqList(calc())'), /Läs också/);
+});
