@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.21.0';
+const VERSION = '0.22.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1148,6 +1148,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.22.0', d: '2026-12-27', ny: ['Räkna: "Töm lasten" är nu en röd knapp med soptunna, överst på sidan. Appen frågar "Är du säker?" innan lasten tas bort.'] },
   { v: '0.21.0', d: '2026-12-27', ny: ['Räkna: när en vara ger 0 poäng står orsaken och källan under varan. Till exempel ger 1.4S inga poäng, oavsett mängd.'] },
   { v: '0.20.0', d: '2026-12-27', ny: ['Ny knapp på Start: "Mål, syfte och krav". Den säger kort vad appen är till för, och vad som krävs av dig.'], fix: ['En ruta börjar alltid överst. Förut kunde till exempel "Läckage" öppnas långt ned, så att det första rådet inte syntes.'] },
   { v: '0.19.0', d: '2026-12-27', ny: ['"Viktigt för lasten" är nu också en checklista med rutor, till exempel för lastsäkring. Ändrar du lasten ska du bocka den igen.'] },
@@ -1306,10 +1307,11 @@ function ptsTxt(i, r) {
   const p = `Poäng: ${fmt(i.qty)} × ${facOf(e)} = <b>${fmt(ptsOf(i))}</b>`;
   return c === 4 ? k(`${p}<br>0 poäng är rätt: ${e.cl === '1.4S' ? '1.4S' : 'UN ' + esc(e.un)} är transportkategori 4 och ger inga poäng, oavsett mängd. Kraven i sammanfattningen gäller ändå.`, kat('ADR-S 1.1.3.6.3, 1.1.3.6.4')) : p;
 }
+const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
 function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
-  let h = `<h1>Räkna<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
+  let h = `<h1>Räkna<span class="sp"></span>${S.items.length ? `<button class="small tom" data-act="clear">${BIN}Töm lasten</button>` : ''}<button class="small" data-act="tpl">Mallar</button></h1>`;
   const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
   h += `<div class="ctl"><div class="seg sm"><button data-act="mode" data-v="MIL" class="${S.mode === 'MIL' ? 'on' : ''}">Militär</button><button data-act="mode" data-v="CIV" class="${S.mode === 'CIV' ? 'on' : ''}">Civil</button></div>
   <button class="dd" data-act="lvlsheet"><span class="muted">Nivå:</span> <b>${LV[r.level]}</b><span class="sp"></span>▾</button>
@@ -1332,7 +1334,6 @@ function viewRakna() {
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
   <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st).</div>${lokal('Listan sparas', 'den')}
   <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
-  if (S.items.length) h += `<button class="big" data-act="clear">Töm lasten</button>`;
   h += exCard(r);
   h += warnCard(r);
   return h;
@@ -1918,7 +1919,8 @@ document.addEventListener('click', ev => {
     case 'del': S.items.splice(i, 1); save(); render(); break;
     case 'qty': it.qty = clean(Math.max(0, it.qty + +b.dataset.d)); setPcs(it); save(); render(); break;
     case 'pcs': it.pcs = Math.max(0, (it.pcs || 0) + +b.dataset.d); it.qty = clean(it.pcs * it.kgpc); save(); render(); break;
-    case 'clear': if (confirm('Töm lasten?')) { S.items = []; S.tpl = null; save(); render(); } break;
+    case 'clear': sheet(`<h2>Är du säker?</h2><p>${S.items.length === 1 ? 'Artikeln' : `Alla ${S.items.length} artiklar`} i lasten tas bort. Det går inte att ångra. Sparade mallar finns kvar.</p><div class="row"><button class="grow" data-act="close">Nej</button><button class="grow" data-act="clearyes">Ja</button></div>`, ''); break;
+    case 'clearyes': S.items = []; S.tpl = null; closeSheet(); save(); render(); toast('Lasten är tömd'); break;
     case 'clearown': if (confirm('Ta bort egen lista från telefonen?')) { store.set('own', []); render(); } break;
     case 'tpl': tplSheet(); break;
     case 'tplsave': { const n = $('#tplname').value.trim(); if (!n) break; const old = store.get('tpl', []), l = old.filter(t => t.name !== n); if (l.length < old.length && n !== S.tpl && !confirm(`Mallen "${n}" finns redan.\n\nVill du skriva över den?`)) break; l.push({ name: n, items: S.items }); store.set('tpl', l); S.tpl = n; closeSheet(); toast('Mall sparad'); render(); break; }
