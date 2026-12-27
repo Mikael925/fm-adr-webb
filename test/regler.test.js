@@ -1049,7 +1049,8 @@ test('Checklistor för papper, lastning och kollin', async () => {
   // Papper: bara skriftliga instruktioner och fordonets certifikat behåller bocken vid ny last.
   for (const c of [`last('CIV','FULL',[['1203','',5000],['1202','',500]]); S.veh = 'tank'`, `last('CIV','VALUE',[['1202','',5,{ how: 'LQ' }]])`, `last('CIV','FULL',[['0336','',50]])`]) { run(`${c}; save(); tickAll(); S.items[0].qty += 1; save()`); const l = new Set(J('kvar()')); for (const t of J(`chkRows(calc(), 'P').map(q => 'P ' + q.t)`)) assert.equal(l.has(t), !/^P (Skriftliga instruktioner|Certifikat om godkännande)/.test(t), t); }
   // Lastsäkring står i "Viktigt för lasten": listorna säger det.
-  run(`last('CIV','FULL',[['1202','',200]])`); assert.equal(run('reqList(calc())').match(/Läs också "Viktigt för lasten"/g).length, 3);
+  run(`last('CIV','FULL',[['1202','',200]])`); assert.equal(run('reqList(calc())').match(/Läs också "Viktigt för lasten"/g).length, 3); assert.match(run('reqList(calc())'), /hur ni lastsäkrar/);
+  run(`last('CIV','FULL',[['1203','',5000]]); S.veh = 'tank'`); assert.match(run('reqList(calc())'), /Läs också "Viktigt för lasten"/); assert.doesNotMatch(run('reqList(calc())'), /hur ni lastsäkrar/);
   // Fel i lasten: ingen lista är grön. LQ utan krav på fordonet: knappen Återställ finns ändå.
   run(`last('CIV','VALUE',[['1203','',5000]]); save(); tickAll()`); assert.deepEqual(J('klar()'), [false, false, false, false]);
   run(`last('CIV','VALUE',[['1202','',5,{ how: 'LQ' }]]); save()`); assert.match(run('reqList(calc())'), /chkask/);
