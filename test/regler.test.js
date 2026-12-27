@@ -929,3 +929,26 @@ test('LQ och EQ: glas, overpack, fyllning, lastning (3.4, 3.5). Fukt (7.2.2), f�
   const Q = /LQ-kollin som inte tål fukt.*3\.4\.1, 7\.2\.2/; assert.match(r([['1202', '', 5], ['1263', 'II', 5, LQ]], 'VALUE'), Q); assert.match(r([['1965', '', 5], ['1263', 'II', 5, LQ]]), Q); assert.doesNotMatch(r([['1202', '', 5], ['1263', 'II', 5, LQ]]), Q); assert.doesNotMatch(r([['1263', 'II', 5, LQ]], 'VALUE'), Q); assert.match(r([['1263', 'II', 5, LQ]], 'VALUE', 'hook'), /fukt: sluten container eller presenning.*rengör containern/);
   for (const l of ['VALUE', 'FULL']) assert.match(r([['1202', '', 5]], l), /Kontrollera igen före lossning.*7\.5\.1\.3[^]*Har något läckt ut: rengör fordonet innan ni lastar igen\. \[ADR-S 1\.4\.2\.2\.4, 7\.5\.8\.1\]/); assert.match(r([['1202', '', 5]], 'FULL', 'truck', 'MIL'), /SäkI 13 kap 2 mom 51, ADR-S 7\.5\.1\.2/); assert.doesNotMatch(r([['1202', '', 5]], 'FULL', 'tank'), /7\.5\.8\.1/);
 });
+test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinner', async () => {
+  const run = await app();
+  // Alla ämnen i tabell A, båda regelverken, alla nivåer och fordon: ingen rad utan grupp.
+  const bad = JSON.parse(run(`(() => { const bad = new Set(), V = ['van', 'truck', 'trailer', 'hook', 'fobu', 'tankc', 'tank']; let n = 0;
+    const kolla = (x, i) => { const r = calc(), G = reqGroups(r.req), all = G.flatMap(g => g.rows);
+      if (all.length !== r.req.length || !r.req.every(q => all.filter(z => z.t === q.t && z.s === q.s).length === r.req.filter(z => z.t === q.t && z.s === q.s).length) || all.some((q, k) => q.n !== k + 1)) bad.add('antal ' + x);
+      G.filter(g => !g.k).forEach(g => g.rows.forEach(q => bad.add('utan grupp: ' + q.t))); };
+    for (const e of DB.rows) for (const x of [{}, { how: 'TOM' }, ...(e.lq ? [{ how: 'LQ' }] : []), ...(e.eq ? [{ how: 'EQ' }] : []), ...(BAT[e.un] ? [{ bat: 'stab' }, { bat: 'farl' }] : []), { avf: 1 }]) {
+      S.items = [{ id: e.id, qty: 50, name: '', pcs: 0, kgpc: 0, ...x }]; S.mode = n % 2 ? 'MIL' : 'CIV'; S.level = ['FULL', 'VALUE', 'FULL', 'SPECIAL', 'FULL'][n % 5]; S.veh = V[n % 7]; n++; kolla(e.un, x); }
+    return JSON.stringify([...bad].slice(0, 5)); })()`));
+  assert.deepEqual(bad, []);
+  const G = (rows, l, v = 'truck', m = 'CIV') => JSON.parse(run(`last('${m}','${l}',${JSON.stringify(rows)}); S.veh='${v}'; JSON.stringify(reqGroups(calc().req))`)), D = [['1202', '', 200]];
+  // Åtgärder på fordonet är överst. Det viktiga syns alltid.
+  for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) { const g = G(D, l, 'truck', m); assert.deepEqual(g.slice(0, 2).map(x => [x.k, x.t, x.show]), [['U', 'Åtgärder på fordonet', false], ['!', 'Viktigt för lasten', true]]); const t = g[1].rows.map(q => q.t).join('\n'); for (const x of [/^Rök inte/m, /^Lastsäkra alla kolli/m, /hela, rena och täta/, /^Ser ni ett fel under resan/m]) assert.match(t, x); }
+  const w = G([['0081', '', 50]], 'FULL', 'truck', 'MIL').find(x => x.t === 'Övervakningsregler').rows.map(q => q.t).join('\n'); assert.match(w, /Övervaka uppställt fordon/); assert.match(w, /^Lås dörrar/m);
+  assert.ok(G([['1203', '', 5000]], 'FULL', 'tank').some(x => x.k === 'T')); assert.ok(!G(D, 'FULL').some(x => x.k === 'T'));
+  // En rad utan känd grupp hamnar i Övrigt, som alltid syns.
+  const o = JSON.parse(run(`JSON.stringify(reqGroups([{ t: 'a', s: '' }, { t: 'b', s: '', g: 'X' }, { t: 'c', s: '', g: 'X!' }, { t: 'd', s: '', g: '!' }, { t: 'e', s: '', g: 'U' }]))`)); assert.deepEqual(o.map(x => [x.t, x.show, x.rows.length]), [['Åtgärder på fordonet', false, 1], ['Övrigt', true, 4]]);
+  // Skärmen: antal rader på stängda rullgardiner, och alla rader finns med. PDF: samma rader i samma ordning.
+  const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req" data-g="U" open><summary>Åtgärder på fordonet <span class="muted">\d+ st/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
+  const pdf = JSON.parse(run(`(() => { let L; const a = pdfBytes; pdfBytes = l => { L = l; return new Uint8Array(); }; const b = savePdf; savePdf = () => {}; sumPdf(); pdfBytes = a; savePdf = b; return JSON.stringify(L.map(x => x.t)); })()`)), nr = pdf.filter(t => /^\d+\. /.test(t));
+  assert.equal(nr.length, n); assert.deepEqual(nr, JSON.parse(run('JSON.stringify(reqGroups(calc().req).flatMap(x => x.rows.map(q => `${q.n}. ${q.t} (${q.s})`)))'))); assert.ok(pdf.includes('Viktigt för lasten'));
+});
