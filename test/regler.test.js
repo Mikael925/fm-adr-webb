@@ -1072,3 +1072,9 @@ test('Start: knappen "Mål, syfte och krav" öppnar en ruta', async () => {
   for (const t of ['Mål', 'Syfte', 'Krav på dig som använder appen']) assert.ok(html.includes(`<b>${t}</b>`), t);
   assert.match(html, /data-act="close"/);
 });
+
+test('Ny ruta börjar överst, öppen ruta stannar kvar', async () => {
+  const run = await app();
+  run(`$('#sheet').hidden = true; $('.sheet-box').scrollTop = 265; sheet('a')`); assert.equal(run(`$('.sheet-box').scrollTop`), 0);
+  run(`$('.sheet-box').scrollTop = 265; sheet('b')`); assert.equal(run(`$('.sheet-box').scrollTop`), 265);
+});

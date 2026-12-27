@@ -1148,7 +1148,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
-  { v: '0.20.0', d: '2026-12-27', ny: ['Ny knapp på Start: "Mål, syfte och krav". Den säger kort vad appen är till för, och vad som krävs av dig.'] },
+  { v: '0.20.0', d: '2026-12-27', ny: ['Ny knapp på Start: "Mål, syfte och krav". Den säger kort vad appen är till för, och vad som krävs av dig.'], fix: ['En ruta börjar alltid överst. Förut kunde till exempel "Läckage" öppnas långt ned, så att det första rådet inte syntes.'] },
   { v: '0.19.0', d: '2026-12-27', ny: ['"Viktigt för lasten" är nu också en checklista med rutor, till exempel för lastsäkring. Ändrar du lasten ska du bocka den igen.'] },
   { v: '0.18.1', d: '2026-12-27', fix: ['Långa namn på ämnen, till exempel UN 0113, ryms nu på skärmen i telefonen.'] },
   { v: '0.18.0', d: '2026-12-27', ny: ['"Papper", "Lastning och lossning" och "Kollin och märkning" är nu också checklistor med rutor. Varje rubrik är röd tills allt i den är bockat, sedan grön.', 'Ändrar du lasten ska du kontrollera kollina, lastningen och godsdeklarationen igen.', 'Knappen "Återställ" tar bort bockarna i alla checklistor.'] },
@@ -1832,7 +1832,11 @@ async function updateApp() {
   location.replace(location.pathname + '?v=' + Date.now());
 }
 // ---------- Popup ----------
-function sheet(html, foot = `<button class="big" data-act="close">Stäng</button>`) { $('#sheet-body').innerHTML = html + foot; $('#sheet').hidden = false; }
+function sheet(html, foot = `<button class="big" data-act="close">Stäng</button>`) {
+  const ny = $('#sheet').hidden;
+  $('#sheet-body').innerHTML = html + foot; $('#sheet').hidden = false;
+  if (ny) $('.sheet-box').scrollTop = 0; // Ny ruta börjar överst. En öppen ruta som ritas om stannar kvar, annars hoppar godsdeklarationen.
+}
 function closeSheet() { $('#sheet').hidden = true; chkOld(); } // godsdeklarationen kan ha ändrat antal kollin
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
