@@ -398,7 +398,9 @@ test('UN 1845 torris och UN 3359: egna krav, också som last (ADR-S 5.5.3.1.1, 5
 });
 test('Brandsläckare och utbildning (ADR-S 8.1.4.1, 1.3)', async () => {
   const run = await app();
-  assert.match(req(run, 'CIV', 'FULL', "[['1203','',5]]"), /Minst 2 brandsläckare/); assert.match(run(`S.heavy = true; calc().req.map(x => x.t).join()`), /Minst 2 brandsläckare[^,]*12 kg/); run('S.heavy = false');
+  assert.match(req(run, 'CIV', 'FULL', "[['1203','',5]]"), /Minst 2 brandsläckare/); assert.match(run(`S.heavy = true; calc().req.map(x => x.t).join()`), /Minst 2 brandsläckare med ABC-pulver, varje på minst 2 kg\. Totalt minst 12 kg, varav en på minst 6 kg\./); run('S.heavy = false');
+  for (const m of ['CIV', 'MIL']) for (const v of ['van', 'truck', 'trailer', 'hook', 'fobu', 'tankc', 'tank']) assert.match(run(`last('${m}','FULL',[['1202','',5]]); S.veh='${v}'; calc().req.map(x => x.t).join('\\n')`), /bil och släp tillsammans\. Högst 3,5 t: totalt minst 4 kg\. Över 3,5 t till och med 7,5 t: totalt minst 8 kg, varav en på minst 6 kg\. Över 7,5 t: totalt minst 12 kg, varav en på minst 6 kg\./, m + v);
+  assert.match(req(run, 'CIV', 'VALUE', "[['1203','',5]]"), /Minst 1 brandsläckare med ABC-pulver, minst 2 kg/);
   assert.match(read('data/info.json'), /minst 2 st/); assert.doesNotMatch(req(run, 'CIV', 'VALUE', "[['1203','',5]]"), /värdeberäknad/); assert.match(req(run, 'MIL', 'VALUE', "[['1203','',5]]"), /utbildning för värdeberäknad/);
 });
 test('Het last i tank och uppställt släp (ADR-S 5.3.3, bilaga S 10.2)', async () => {
