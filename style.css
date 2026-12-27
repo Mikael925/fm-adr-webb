@@ -70,3 +70,9 @@ details.grp>div>details{background:transparent;margin:6px 0}details.grp>div>deta
 /* Versionen på Start är en knapp som öppnar versionshistoriken */
 button.tb{background:none;min-height:48px}.hist{margin:4px 0 0;padding-left:20px}.hist li{margin:4px 0}
 .lokal{margin:4px 0 8px}
+/* Checklista: rubriken pulserar långsamt, mörkrött tills allt är klart, sedan mörkgrönt */
+.chklist{--c2:#991b1b}.chklist.done{--c2:#166534}
+.chklist summary{color:#fff;border-radius:13px;background:var(--c2);animation:puls 4s ease-in-out infinite}.chklist.done summary{animation-name:puls-ok}.chklist summary .muted{color:#fff}
+@keyframes puls{0%,100%{background:#5f1010}50%{background:#991b1b}}@keyframes puls-ok{0%,100%{background:#0c3d1f}50%{background:#166534}}
+@media(prefers-reduced-motion:reduce){.chklist summary,.chklist.done summary{animation:none}}
+.chklist label.card{cursor:pointer}.chklist input{width:32px;height:32px;flex:none;margin:8px 4px 8px 0;accent-color:#15803d}

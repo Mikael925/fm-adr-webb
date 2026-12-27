@@ -951,14 +951,60 @@ test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinne
   // En rad utan känd grupp hamnar i Övrigt, som alltid syns.
   const o = JSON.parse(run(`JSON.stringify(reqGroups([{ t: 'a', s: '' }, { t: 'b', s: '', g: 'X' }, { t: 'c', s: '', g: 'X!' }, { t: 'd', s: '', g: '!' }, { t: 'e', s: '', g: 'U' }]))`)); assert.deepEqual(o.map(x => [x.t, x.show, x.rows.length]), [['Åtgärder på fordonet', false, 1], ['Övrigt', true, 4]]);
   // Skärmen: antal rader på stängda rullgardiner, och alla rader finns med. PDF: samma rader i samma ordning.
-  const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req" data-g="U"><summary>Åtgärder på fordonet <span class="muted">\d+ st/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
+  const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req chklist todo" data-g="U"><summary>Åtgärder på fordonet <span class="muted">0 av \d+ klara/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
   // Alla är stängda från början, och det finns ingen knapp som öppnar alla (användaren 2026-12-27). En öppen rullgardin är kvar när sidan ritas om.
-  assert.doesNotMatch(h, /<button|Öppna alla/);
-  assert.equal(run('start().grp.size'), 0); assert.doesNotMatch(h, /<details class="req"[^>]* open>/); assert.equal(h.match(/<details class="req"/g).length, run('reqGroups(calc().req).length'));
+  assert.deepEqual(h.match(/<button[^>]*>/g), ['<button class="big" data-act="chkclr">']); assert.doesNotMatch(h, /Öppna alla/);
+  assert.equal(run('start().grp.size'), 0); assert.doesNotMatch(h, /<details class="req[^>]* open>/); assert.equal(h.match(/<details class="req/g).length, run('reqGroups(calc().req).length'));
   assert.match(run(`S.grp.add('!'); reqList(calc())`), /data-g="!" open>/); run('S.grp.clear()');
   const pdf = JSON.parse(run(`(() => { let L; const a = pdfBytes; pdfBytes = l => { L = l; return new Uint8Array(); }; const b = savePdf; savePdf = () => {}; sumPdf(); pdfBytes = a; savePdf = b; return JSON.stringify(L.map(x => x.t)); })()`)), nr = pdf.filter(t => /^\d+\. /.test(t));
   assert.equal(nr.length, n); assert.deepEqual(nr, JSON.parse(run('JSON.stringify(reqGroups(calc().req).flatMap(x => x.rows.map(q => `${q.n}. ${q.t} (${q.s})`)))'))); assert.ok(pdf.includes('Viktigt för lasten'));
   // Texten om maskiner visar till en grupp som finns. Den gamla rubriken finns inte kvar.
   for (const un of ['3528', '3529', '3530']) { run(`last('CIV','VALUE',[['${un}','',100]])`); assert.match(run('marking(calc()).txt.join()'), /Se "Kollin och märkning" längre ned\./, un); assert.match(run(`reqGroups(calc().req).find(x => x.t === 'Kollin och märkning').rows.map(q => q.t).join()`), /på två motstående sidor av maskinen/, un); }
   for (const f of ['app.js', 'data/info.json', 'index.html']) assert.doesNotMatch(read(f).replace(/const HISTORIK = \[[^]*?\n\];/, ''), /Gör på fordonet/, f);
+});
+
+test('Checklista för fordonet: rött tills allt är bockat, rött igen när något nytt kommer', async () => {
+  const run = await app();
+  run(`const tick = () => store.set('chk', Object.fromEntries(chkRows(calc()).map(q => [chkKey(q), Date.now()])));
+    const st = () => { const s = chkState(calc()); return [s.done, s.n, chkRows(calc()).length]; };
+    const left = () => { const c = chkGet(); return chkRows(calc()).filter(q => !c[chkKey(q)]).map(q => q.t); };`);
+  const J = c => JSON.parse(run(`JSON.stringify(${c})`)), add = (un, v, x = {}) => run(`S.items.push({ id: DB.rows.find(e => e.un === '${un}' && (!'${v}' || e.pg === '${v}' || e.cl === '${v}')).id, qty: 5, name: '', pcs: 0, kgpc: 0, ...${JSON.stringify(x)} }); save()`);
+  // Ingen last: inga rutor och ingen färg.
+  run(`last('CIV','VALUE',[]); store.set('chk', {})`); assert.doesNotMatch(run('reqList(calc())'), /chklist|checkbox/);
+  // En ruta per åtgärd. Grönt först när den sista är bockad.
+  run(`last('CIV','VALUE',[['1202','',200]]); save()`); const [d0, n0, all] = J('st()'); assert.deepEqual([d0, n0], [false, 0]); assert.equal(run('reqList(calc())').match(/type="checkbox"/g).length, all);
+  run(`{ const k = chkRows(calc()).map(chkKey); store.set('chk', Object.fromEntries(k.slice(1).map(x => [x, Date.now()]))); }`); assert.deepEqual(J('st()'), [false, all - 1, all]);
+  run('tick()'); assert.deepEqual(J('st()'), [true, all, all]); assert.match(run('reqList(calc())'), /chklist done"[^]*✓ Alla \d+ klara/);
+  // Bara mer av samma: fortfarande grönt. Nytt ämne: kontrollen före lastning ska göras igen.
+  run('S.items[0].qty = 300; save()'); assert.equal(J('st()')[0], true);
+  add('1263', 'III'); assert.equal(J('st()')[0], false); assert.equal(J('left()').length, 1); assert.match(J('left()')[0], /^Före lastning/);
+  // Högre krav ger nya åtgärder. Tillbaka igen: det som försvann är inte längre bockat.
+  run('tick()'); run(`S.level = 'FULL'; save()`); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); run('tick()'); assert.equal(J('st()')[0], true);
+  run(`S.level = 'VALUE'; save(); S.level = 'FULL'; save()`); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); assert.equal(J('st()')[0], false);
+  // Giftig gas: flyktutrustning är ny.
+  run('tick()'); add('1017', ''); assert.ok(J('left()').some(t => /^Flyktutrustning/.test(t)));
+  // Annat fordon: allt ska göras igen.
+  run(`last('CIV','FULL',[['1202','',200]]); save(); tick(); S.veh = 'trailer'; save()`); assert.equal(J('st()')[1], 0);
+  // Tank: siffrorna på skylten är en egen åtgärd. Byte av ämne gör den röd.
+  run(`last('CIV','FULL',[['1203','',5000]]); S.veh = 'tank'; save(); tick()`); assert.equal(J('st()')[0], true); assert.match(run(`calc().req.map(q => q.t).join('\\n')`), /^Skyltar och märken för den här lasten: orange skylt fram och bak med 33 \/ 1203; miljömärke/m);
+  run(`S.items[0].id = DB.rows.find(e => e.un === '1202').id; save()`); assert.ok(J('left()').some(t => /med 30 \/ 1202/.test(t))); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); assert.ok(J('left()').some(t => /^Ta bort eller täck/.test(t)));
+  // Aldrig grönt när lasten är fel eller mängd saknas.
+  for (const c of [`last('CIV','VALUE',[['1203','',5000]])`, `last('CIV','VALUE',[['1202','',0]])`, `last('MIL','FULL',[['0081','',50],['1203','',300]])`]) { run(`${c}; save(); tick()`); const [d, n, a] = J('st()'); assert.equal(n, a); assert.equal(d, false, c); assert.match(run('reqList(calc())'), /chklist todo"[^]*Fel i lasten/); }
+  // Bockar gäller i 12 timmar. En tid i framtiden (fel klocka) gäller inte.
+  run(`last('CIV','VALUE',[['1202','',200]]); save(); tick()`); const age = h => run(`store.set('chk', Object.fromEntries(Object.keys(store.get('chk', {})).map(k => [k, Date.now() - ${h} * 36e5])))`);
+  age(11.9); assert.equal(J('st()')[0], true); age(12.1); assert.equal(J('st()')[1], 0); age(-1); assert.equal(J('st()')[1], 0);
+  // Tömd last och "Radera alla mina uppgifter" tar bort bockarna.
+  run('tick(); S.items = []; save()'); assert.deepEqual(J(`store.get('chk', {})`), {}); run(`last('CIV','VALUE',[['1202','',200]]); tick(); store.wipe()`); assert.equal(J('st()')[1], 0);
+});
+
+test('Checklista: varje ämne, nivå och fordon har en egen ruta för varje åtgärd', async () => {
+  const run = await app(), bad = JSON.parse(run(`(() => { const bad = []; let n = 0;
+    for (const e of DB.rows) for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) { S.items = [{ id: e.id, qty: 50, name: '', pcs: 0, kgpc: 0 }]; S.mode = m; S.level = l; S.veh = VEH[n++ % VEH.length][0];
+      const r = calc(), rows = chkRows(r), h = reqList(r), k = rows.map(chkKey);
+      if (new Set(k).size !== k.length) bad.push(['dubbel', e.un, S.veh]);
+      if ((h.match(/type="checkbox"/g) || []).length !== rows.length) bad.push(['rutor', e.un, S.veh]);
+      const mk = marking(r), t = rows.map(q => q.t).join(); for (const p of [...(mk.front && mk.front.length ? [mk.front] : []), ...mk.side]) if (!t.includes(p.join(' / '))) bad.push(['siffror', e.un, S.veh]);
+      if (mk.plc.includes('M') && !/miljömärke på/.test(t)) bad.push(['miljö', e.un, S.veh]); if (mk.plc.includes('H') && !/förhöjd temperatur/.test(t)) bad.push(['hett', e.un, S.veh]); }
+    return JSON.stringify(bad.slice(0, 9)); })()`));
+  assert.deepEqual(bad, []);
 });
