@@ -1292,7 +1292,8 @@ function warnCard(r) {
 const EJ29 = ['3132', '3549', '3508', '3509', '3559', ...Array.from({ length: 12 }, (_, n) => String(3537 + n))];
 function ptsTxt(i, r) {
   const e = i.e, c = catOf(e), tom = e.how === 'TOM', full = r.level === 'FULL', no = t => `<b class="no">${t}</b>`, k = (t, s) => `${t}${src(s)}`;
-  const kat = a => S.mode !== 'MIL' || EJ29.includes(e.un) ? a : MIL0.includes(e.un) && c === 0 ? 'SäkI 13 kap 2 mom 71 (tabell 2:9)' : `SäkI 13 kap 2 mom 71 (tabell 2:9), ${a}`;
+  // Kategori 0 som inte står i 1.1.3.6.3: farliga skadade batterier (särbestämmelse 677) och UN 2870 i apparater (utan FG).
+  const kat = a => c === 0 && BAT[e.un] ? 'ADR-S 3.3 (677)' : c === 0 && e.un === '2870' && !e.pg ? 'ADR-S 1.1.3.6.1, tabell A kolumn 15' : S.mode !== 'MIL' || EJ29.includes(e.un) ? a : MIL0.includes(e.un) && c === 0 ? 'SäkI 13 kap 2 mom 71 (tabell 2:9)' : `SäkI 13 kap 2 mom 71 (tabell 2:9), ${a}`;
   if (SPEC55[e.un]) return `Räknas inte i värdet. ADR-S ${SPEC55[e.un]} gäller.`;
   if (spOf(e)) return k(`Räknas inte i värdet. Bara villkoren i ADR-S 3.3 (${spOf(e)}) gäller.`, 'ADR-S 1.1.3.4.1, 1.1.3.6.5');
   if (free(e)) return e.how === 'LQ' ? k('Räknas inte i värdet. Bara ADR-S 3.4 gäller.', 'ADR-S 1.1.3.4.2, 1.1.3.6.5') : k('Räknas inte i värdet. Bara ADR-S 3.5 gäller.', 'ADR-S 1.1.3.4.3, 1.1.3.6.5');
