@@ -525,7 +525,7 @@ test('Gas, livsmedel och gasflaskor (CV9, CV10, CV28, CV36, V1)', async () => {
     assert.match(q('CIV', l, '1965'), /INGEN VENTILATION.*25 mm/); assert.match(q('CIV', l, '1965'), /gasflaskor: lägg dem/); assert.match(q('CIV', l, '1965'), /kasta inte kollina/);
     assert.match(q('CIV', l, '2810'), /minst 0,8 m/); assert.match(q('MIL', l, '1057'), /tillräcklig ventilation/); assert.doesNotMatch(q('CIV', l, '1203'), /VENTILATION|0,8 m|gasflaskor/);
   }
-  assert.doesNotMatch(q('CIV', 'FULL', '1965', 'tank'), /VENTILATION|gasflaskor|Öppna inte kollin/); assert.match(q('CIV', 'FULL', '1428'), /Skydda kollina mot fukt/);
+  assert.doesNotMatch(q('CIV', 'FULL', '1965', 'tank'), /VENTILATION|gasflaskor|Öppna inte kollin/); assert.match(q('CIV', 'FULL', '1428'), /ollin som inte tål fukt/);
   const n = f => run(`DB.rows.filter(e => ${f}).length`);
   assert.deepEqual([1, 9, 10, 28, 36].map(c => n(`(e.cv || []).includes(${c})`)), [597, 249, 198, 956, 216]); assert.deepEqual([1, 2].map(c => n(`(e.v || []).includes(${c})`)), [251, 346]);
   assert.deepEqual(['FL', 'AT', 'EX/III'].map(c => n(`e.vt === '${c}'`)), [750, 1439, 2]);
@@ -905,9 +905,25 @@ test('Tankfack, ventiler, UN-tank, skyltar som inte gäller, fel under resan, va
     for (const l of ['VALUE', 'FULL']) { const t = r([['1202', '', 5]], l, 'truck', m); assert.match(t, E); assert.match(t, L); assert.equal(S.test(t), l === 'FULL'); }
   }
   assert.doesNotMatch(r([['1202', '', 5]], 'SPECIAL', 'truck', 'MIL'), E); assert.doesNotMatch(r([['2910', '', 5]]), S); assert.doesNotMatch(r([['2910', '', 5]]), L); assert.match(r([['2910', '', 5]]), E);
-  assert.match(r([['1202', '', 5]], 'FULL', 'fobu', 'MIL'), /SäkI 13 kap 2 mom 50, 125, ADR-S 5\.3\.1\.1\.6/); assert.match(r([['1202', '', 5]], 'FULL', 'truck', 'MIL'), /SäkI 13 kap 2 mom 50, ADR-S 5\.3\.1\.1\.6/);
+  assert.match(r([['1202', '', 5]], 'FULL', 'fobu', 'MIL'), /SäkI 13 kap 2 mom 50, 125, ADR-S 3\.4\.15, 5\.3\.1\.1\.6/); assert.match(r([['1202', '', 5]], 'FULL', 'truck', 'MIL'), /SäkI 13 kap 2 mom 50, ADR-S 3\.4\.15, 5\.3\.1\.1\.6/);
   assert.match(r([['1789', 'II', 5]], 'FULL', 'tankc'), /UN 1789: tryckavlastningen ska kontrolleras minst en gång per år\. \[ADR-S 4\.2\.1\.9\.7, 4\.2\.1\.17\.1\]/); assert.match(r([['1977', '', 5]], 'FULL', 'tankc'), /UN 1977: ska tanken lastas om, mellanlagras.*hålltiden vara beräknad.*\[ADR-S 4\.2\.3\.7, 4\.2\.3\.8 \(e\), \(f\), 4\.2\.3\.9\]/); assert.match(r([['1965', '', 5]], 'FULL', 'tankc'), /gaffeltunnlarna.*\[ADR-S 4\.2\.2\.9\]/);
   const H = /skydda mot direkt sol och alla värmekällor.*7\.1\.7\.1/; for (const l of ['VALUE', 'FULL']) for (const un of ['3101', '3221', '3531', '3533']) if (l === 'FULL' || un !== '3533') assert.match(r([[un, '', 1]], l), H, un); for (const un of ['1202', '1325', '0081', '3373']) assert.doesNotMatch(r([[un, '', 1]]), H, un);
   assert.match(r([['3111', '', 1]]), /varmare än kontrolltemperaturen: laga kylan.*larm med ljus och ljud.*vädra innan någon går in.*7\.1\.7\.4\.3/);
   assert.match(r([['2915', '', 5]]), /Förpackningar, IBC-behållare och containrar som har använts för klass 7 .*sanerade till under 0,4 Bq\/cm² .* och under 0,04 Bq\/cm² .*5\.1\.3\.2, 7\.5\.11/); assert.match(r([['2912', '', 5]], 'FULL', 'tankc'), /Tank som har använts för klass 7 .*sanerad till under 0,4 Bq\/cm² .*0,04 Bq\/cm² .*UN-tank: aldrig\..*4\.2\.1\.16\.1/); assert.doesNotMatch(r([['2912', '', 5]], 'FULL', 'tank'), /UN-tank: aldrig/);
+});
+test('LQ och EQ: glas, overpack, fyllning, lastning (3.4, 3.5). Fukt (7.2.2), före lossning (7.5.1.3) och rengöring (7.5.8.1)', async () => {
+  const run = await app(), r = (items, l = 'FULL', v = 'truck', m = 'CIV') => run(`last('${m}','${l}',${JSON.stringify(items)}); S.veh='${v}'; calc().req.map(q => q.t + ' [' + q.s + ']').join('\\n')`), LQ = { how: 'LQ' }, EQ = { how: 'EQ' };
+  const G = /som LQ: är innerförpackningen av glas, porslin eller stengods.*\[ADR-S 3\.4\.4\]/, V = /Vätska: fyll inte förpackningen helt.*4\.1\.1\.4/, H = /Lasta bara hela och täta kollin.*fukt.*rengör fordonet.*\[ADR-S 3\.4\.1, 1\.4\.2\.2\.1 c, 7\.2\.2, 7\.5\.7, 7\.5\.8, 7\.5\.9\]/, E = /Ser ni ett fel under resan/g;
+  for (const m of ['CIV', 'MIL']) {
+    const a = r([['1789', 'II', 5, LQ]], 'VALUE', 'truck', m); for (const x of [G, V, H]) assert.match(a, x); assert.equal(a.match(E).length, 1); assert.match(a, /minst 50 × 50 mm om kollit är för litet.*"OVERPACK" \(minst 12 mm höga bokstäver\) och LQ-märket/);
+    for (const [un, pg] of [['1789', 'III'], ['1263', 'II'], ['1823', 'II']]) assert.doesNotMatch(r([[un, pg, 5, LQ]], 'VALUE', 'truck', m), G, un + pg);
+    assert.doesNotMatch(r([['1789', 'II', 5]], 'VALUE', 'truck', m), /3\.4\.4\]/); assert.doesNotMatch(r([['1325', 'III', 5, LQ]], 'VALUE', 'truck', m), V);
+    const b = r([['1789', 'II', 5, LQ], ['1202', '', 5]], 'VALUE', 'truck', m); assert.match(b, G); assert.doesNotMatch(b, H); assert.equal(b.match(E).length, 1);
+    const e = r([['1263', 'II', 5, EQ]], 'VALUE', 'truck', m); assert.match(e, /"OVERPACK" \(minst 12 mm höga bokstäver\) och EQ-märket.*3\.5\.2, 3\.5\.3, 3\.5\.4\]/); assert.match(e, V); assert.doesNotMatch(e, G); assert.doesNotMatch(e, H); assert.doesNotMatch(e, E);
+  }
+  assert.match(r([['1263', 'II', 9000, LQ]], 'VALUE'), /^LQ 9.?000 kg brutto.*Ta bort eller täck märket när ni inte längre kör LQ/m); assert.match(r([['1202', '', 5]]), /miljömärken och stora LQ-märken.*3\.4\.15/);
+  assert.match(r([['3101', '', 5]], 'FULL', 'hook'), /^UN 3101: alltid sluten container eller container med presenning/m); const F = /ollin som inte tål fukt, till exempel papplådor: täckt fordon eller fordon med presenning.*7\.2\.2/; assert.match(r([['1202', '', 5]]), F); assert.match(r([['0081', '', 5]]), F); assert.match(r([['3101', '', 5]]), /^UN 3101: alltid täckt fordon eller fordon med presenning\. Det gäller också andra kollin som inte tål fukt, till exempel papplådor\. \[ADR-S 7\.2\.2, 7\.2\.4 V1\]/m);
+  assert.doesNotMatch(r([['1202', '', 5]], 'VALUE'), F); assert.doesNotMatch(r([['1965', '', 5]]), F); assert.doesNotMatch(r([['1202', '', 5]], 'FULL', 'fobu', 'MIL'), F); assert.doesNotMatch(r([['1202', '', 5]], 'FULL', 'tank'), /fukt/); assert.doesNotMatch(r([['2910', '', 5]]), F);
+  const Q = /LQ-kollin som inte tål fukt.*3\.4\.1, 7\.2\.2/; assert.match(r([['1202', '', 5], ['1263', 'II', 5, LQ]], 'VALUE'), Q); assert.match(r([['1965', '', 5], ['1263', 'II', 5, LQ]]), Q); assert.doesNotMatch(r([['1202', '', 5], ['1263', 'II', 5, LQ]]), Q); assert.doesNotMatch(r([['1263', 'II', 5, LQ]], 'VALUE'), Q); assert.match(r([['1263', 'II', 5, LQ]], 'VALUE', 'hook'), /fukt: sluten container eller presenning.*rengör containern/);
+  for (const l of ['VALUE', 'FULL']) assert.match(r([['1202', '', 5]], l), /Kontrollera igen före lossning.*7\.5\.1\.3[^]*Har något läckt ut: rengör fordonet innan ni lastar igen\. \[ADR-S 1\.4\.2\.2\.4, 7\.5\.8\.1\]/); assert.match(r([['1202', '', 5]], 'FULL', 'truck', 'MIL'), /SäkI 13 kap 2 mom 51, ADR-S 7\.5\.1\.2/); assert.doesNotMatch(r([['1202', '', 5]], 'FULL', 'tank'), /7\.5\.8\.1/);
 });

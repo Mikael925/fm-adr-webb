@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.15.6';
+const VERSION = '0.15.7';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -179,7 +179,7 @@ function calc() {
     }
   } else {
     if (!exc) R('Orange skylt fram och bak (reflekterande).', mil ? 'SäkI 13 kap 2 mom 43' : 'ADR-S 5.3.2');
-    if (!exc) R(`Ta bort eller täck orange skyltar, storetiketter och miljömärken som inte hör till lasten eller till rester av den. Gör det också efter lossningen. Täcker ni en orange skylt ska täckningen tåla brand i 15 minuter.${tankV ? ' Tömd, ej rengjord tank: skyltarna och storetiketterna ska sitta kvar.' : ''}`, (mil ? `SäkI 13 kap 2 mom 50${veh.kind === 'pkg' ? '' : ', 125'}, ` : '') + 'ADR-S 5.3.1.1.6, 5.3.2.1.8' + (tankV ? ', 5.3.1.6.1, 5.3.2.1.7' : ''));
+    if (!exc) R(`Ta bort eller täck orange skyltar, storetiketter, miljömärken och stora LQ-märken som inte hör till lasten eller till rester av den. Gör det också efter lossningen. Täcker ni en orange skylt ska täckningen tåla brand i 15 minuter.${tankV ? ' Tömd, ej rengjord tank: skyltarna och storetiketterna ska sitta kvar.' : ''}`, (mil ? `SäkI 13 kap 2 mom 50${veh.kind === 'pkg' ? '' : ', 125'}, ` : '') + 'ADR-S 3.4.15, 5.3.1.1.6, 5.3.2.1.8' + (tankV ? ', 5.3.1.6.1, 5.3.2.1.7' : ''));
     R('Minst 2 brandsläckare med pulver. ' + (S.heavy ? 'Totalt minst 12 kg, varav en på minst 6 kg.' : 'Totalvikt högst 3,5 t: totalt minst 4 kg. 3,5–7,5 t: totalt minst 8 kg, varav en på minst 6 kg.') + ' Varje släckare minst 2 kg.', (mil ? 'SäkI 13 kap 2 mom 40, ' : '') + 'ADR-S 8.1.4.1');
     slack();
     R('Utrustning: 1 stoppklots per fordon, 2 varningsanordningar. Per person: varselväst, ficklampa, skyddshandskar, ögonskydd.', mil ? 'SäkI 13 kap 2 mom 41, ADR-S 8.1.5.2' : 'ADR-S 8.1.5.2');
@@ -219,7 +219,7 @@ function calc() {
     const hn = adr.filter(i => isHn(i.e) && i.e.how !== 'TOM');
     if (hn.length) R(`${unqOf(hn)}: skriv också handelsnamnet på kollit.${mil && level !== 'SPECIAL' ? ' Det ska också stå i godsdeklarationen.' : ''}`, (mil ? `SäkI 13 kap 2 mom 79${level !== 'SPECIAL' ? ', 84' : ''}, ` : '') + 'ADR-S 3.3 (617)');
     loadReq(adr, level, veh, mil, exc, exCheck({ items })).forEach(([t, s]) => R(t, s));
-    if (level !== 'SPECIAL') R('Ser ni ett fel under resan som kan påverka säkerheten, till exempel läckage eller lös last: stanna så snart det går på en säker plats. Kör vidare först när felet är rättat, eller när myndigheten har gett tillstånd.', 'ADR-S 1.4.2.2.4');
+    if (level !== 'SPECIAL') R(RESA + (tankV ? '' : ` Har något läckt ut: rengör ${veh.cont ? 'containern' : 'fordonet'} innan ni lastar igen.`), 'ADR-S 1.4.2.2.4' + (tankV ? '' : ', 7.5.8.1'));
   }
   if (level !== 'SPECIAL') {
     const hr = highRisk(adr, level === 'FULL', tankV), h1 = hr.filter(i => i.e.c === '1'), hx = hr.filter(i => i.e.c !== '1');
@@ -233,7 +233,7 @@ function calc() {
   if (items.length && !adr.length) { req.length = 0; if (!items.some(i => SPEC55[i.e.un] || spOf(i.e) || i.e.how)) R('Lastsäkra godset. ADR ställer inga krav på fordon och förare för den här lasten.', 'ADR-S tabell A'); }
   spec55(items).forEach(([t, s]) => R(t, s));
   spec33(items.filter(i => !i.e.how), tankV, items.filter(i => !i.e.how || i.e.how === 'LQ')).forEach(([t, s]) => R(t, s));
-  howReq(items, adr, veh, mil).forEach(([t, s]) => R(t, s));
+  howReq(items, adr, veh, mil, req.some(q => /inte tål fukt/.test(q.t))).forEach(([t, s]) => R(t, s));
   if (mil && items.some(i => i.e.un === '2037' && /F/.test(i.e.cl || ''))) R('UN 2037, engångsbehållare med brandfarlig gas: den får inte sitta på kök eller annan utrustning under transporten. Skydda ventilen. Lägg behållaren i en ytterförpackning, så att den inte kan välta eller falla. Kasta den inte och utsätt den inte för stötar. Hantera tömda som fyllda: samla dem i en ytterförpackning och förvara dem separat. Ta inte med skadade behållare där personal åker.', 'SäkI 13 kap 1 mom 39');
   if (level !== 'SPECIAL') docReq(items, adr, level, veh, mil, exc).forEach(([t, s]) => R(t, s));
   const lq0 = items.filter(i => i.e.how && free(i.e) && !(i.qty > 0));
@@ -328,10 +328,11 @@ function milVarme(items, over, veh) {
 }
 const KLICK = 'Klickad eller skadad ammunition: lasta den inte som vanlig ammunition. Den får bara köras från skjutplatsen till närmaste lämpliga plats för förvaring eller destruktion, och bara om allt är gjort så att det är helt säkert. Utanför övnings- eller skjutfält: tillstånd av HKV i samråd med MSB (nu MCF). Finkalibrig: enligt MSB:s tillstånd. OXA: rör den inte. Reglerna finns i H Am- och minröj.';
 // Kontroll före lastning: handlingar, fordon, tank, IBC och kollin.
+const RESA = 'Ser ni ett fel under resan som kan påverka säkerheten, till exempel läckage eller lös last: stanna så snart det går på en säker plats. Kör vidare först när felet är rättat, eller när myndigheten har gett tillstånd.';
 const UTG = 'Avfall efter datumet: välj Avfall och att kontrollen har gått ut i godsdeklarationen.';
 function kontrollReq(items, veh, mil) {
   const out = [], P = (t, s) => out.push([t, s]), m = (mom, s) => (mil ? `SäkI 13 kap 1 mom ${mom}, ` : '') + s, full = items.some(i => i.e.how !== 'TOM');
-  P(`Före lastning: kontrollera handlingarna, fordonet${veh.cont ? ', containern' : ''} och utrustningen. ${veh.kind === 'tank' ? 'Titta efter skador och läckage.' : `Titta på ${veh.cont ? 'containern' : 'fordonet'} både invändigt och utvändigt: inga skador och inga rester som kan reagera med lasten.`} Fordonet får inte bli överlastat. Är något fel: lasta inte.`, 'ADR-S 7.5.1.2, 1.4.2.2.1');
+  P(`Före lastning: kontrollera handlingarna, fordonet${veh.cont ? ', containern' : ''} och utrustningen. ${veh.kind === 'tank' ? 'Titta efter skador och läckage.' : `Titta på ${veh.cont ? 'containern' : 'fordonet'} både invändigt och utvändigt: inga skador och inga rester som kan reagera med lasten.`} Fordonet får inte bli överlastat. Är något fel: lasta inte. Kontrollera igen före lossning, och lossa inte om ett fel påverkar säkerheten.`, (mil ? 'SäkI 13 kap 2 mom 51, ' : '') + 'ADR-S 7.5.1.2, 7.5.1.3, 1.4.2.2.1');
   if (veh.cont) P(`${veh.kind === 'tank' ? 'Tankcontainern' : 'Containern'} ska vara godkänd enligt CSC eller UIC, om de reglerna gäller den. En container som är godkänd enligt CSC har en skylt.`, 'ADR-S 7.1.3');
   if (veh.kind === 'tank') {
     if (full) {
@@ -515,7 +516,10 @@ function loadReq(items, level, veh, mil, exc, exr) {
     if (full && vat.length) P(`Tank eller tankfack över 7,5 m³ utan skiljeväggar eller skvalpskott: fyll minst 80 % eller ${mil ? 'mindre än' : 'högst'} 20 %. Följ också högsta tillåtna fyllnadsgrad.${mil ? '' : ' Gäller inte mycket trögflytande vätskor (minst 2680 mm²/s).'}`, m('110, 127', 'ADR-S 4.3.2.2.4'));
     return out;
   }
-  if (full && v(1).length) P(`${unqOf(v(1))}: ${veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning'}. Skydda kollina mot fukt.`, m(52, 'ADR-S 7.2.4 V1'));
+  if (full && !exc && (v(1).length || items.some(i => !isFlaska(i.e) && (veh.kind !== 'ibc' || !inTank(i.e, 'fobu'))))) {
+    const T = veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning';
+    P(v(1).length ? `${unqOf(v(1))}: alltid ${T}. Det gäller också andra kollin som inte tål fukt, till exempel papplådor.` : `Kollin som inte tål fukt, till exempel papplådor: ${T}.`, m(52, 'ADR-S 7.2.2' + (v(1).length ? ', 7.2.4 V1' : '')));
+  }
   // V-koder. V5 gäller också vid 1.1.3.6 (1.1.3.6.2).
   const ut = veh.cont ? 'sluten container' : 'täckt fordon';
   if (full) {
@@ -620,27 +624,32 @@ const EQL = { E1: [30, 1000], E2: [30, 500], E3: [30, 300], E4: [1, 500], E5: [1
 const lqKg = items => clean(items.filter(i => i.e.how === 'LQ').reduce((a, i) => a + i.qty, 0));
 // Begränsad mängd (3.4), reducerad mängd (3.5) och tömda, ej rengjorda förpackningar (5.1.3, 1.1.3.5).
 const STANG = 'stäng förpackningen som tillverkaren anger. Använd bara förpackning som tål godset.', KATA = ['2814', '2900'], DESINF = 'desinficera eller sterilisera förpackningen innan ni skickar den. Ta sedan bort etiketter och märkning, eller gör dem oläsliga.';
-function howReq(items, adr, veh, mil) {
+function howReq(items, adr, veh, mil, fukt) {
   const out = [], P = (t, s) => out.push([t, s]), g = k => items.filter(i => i.e.how === k), m = (mom, s) => (mil ? `SäkI 13 kap 2 mom ${mom}, ` : '') + s;
-  const lq = g('LQ'), eq = g('EQ'), tom = g('TOM'), lim = (l, f) => [...new Set(l.map(i => `UN ${i.e.un} ${f(i.e)}`))].join(', ');
+  const lq = g('LQ'), eq = g('EQ'), tom = g('TOM'), vat = [...lq, ...eq].filter(i => stOf(i) === 'L'), lim = (l, f) => [...new Set(l.map(i => `UN ${i.e.un} ${f(i.e)}`))].join(', ');
+  const tak = veh.cont ? 'sluten container eller presenning' : 'täckt fordon eller presenning';
   if (lq.length || eq.length) {
-    if (!adr.length) P('Lastsäkra alla kolli. Rök inte vid lastning och lossning.', lq.length ? 'ADR-S 3.4.1, 7.5.7, 7.5.9' : 'Rekommendation');
+    if (!adr.length) P(lq.length ? `Lasta bara hela och täta kollin. Lastsäkra dem, släpa dem inte och stapla bara det som är gjort för det. Kollin som inte tål fukt: ${tak}. Rök inte vid lastning och lossning. Har något läckt ut: rengör ${veh.cont ? 'containern' : 'fordonet'} innan ni lastar igen.` : 'Lastsäkra alla kolli. Rök inte vid lastning och lossning.', lq.length ? 'ADR-S 3.4.1, 1.4.2.2.1 c, 7.2.2, 7.5.7, 7.5.8, 7.5.9' : 'Rekommendation');
+    if (!adr.length && lq.length) P(RESA, 'ADR-S 3.4.1, 1.4.2.2.4');
     P('Alla som hanterar godset ska ha utbildning för det. ADR-intyg krävs inte för LQ och EQ.', (mil && eq.length ? 'SäkI 13 kap 2 mom 66, ' : '') + 'ADR-S 1.3' + (lq.length ? ', 3.4.1, 8.2.3' : '') + (eq.length ? ', 3.5.1.1' : ''));
   }
   if (lq.length) {
-    P(`Begränsad mängd (LQ), högst per innerförpackning: ${lim(lq, e => /SP/.test(e.lq) ? '– gränsen beror på ämnena i satsen' : e.lq)}. Kollit får väga högst 30 kg brutto. Brickor med sträck- eller krympfilm: högst 20 kg.`, m('67, 68', 'ADR-S tabell A kolumn 7a, 3.4.2, 3.4.3'));
-    P('LQ: märk varje kolli med LQ-märket (fyrkant på spetsen, minst 100 × 100 mm). Vätskor: också riktningspilar. Ställ kollin med pilarna uppåt. Syns märket inte genom ytterhöljet (overpack): märk det med "OVERPACK" och LQ-märket.', m(69, 'ADR-S 3.4.7, 3.4.11, 5.2.1.10, 7.5.1.5'));
+    P(`Begränsad mängd (LQ), högst per innerförpackning: ${lim(lq, e => /SP/.test(e.lq) ? '– gränsen beror på ämnena i satsen' : e.lq)}. Kollit får väga högst 30 kg brutto. Brickor med sträck- eller krympfilm: högst 20 kg, och glas och annat som lätt går sönder ska vara i en mellanförpackning.`, m('67, 68', 'ADR-S tabell A kolumn 7a, 3.4.2, 3.4.3'));
+    const gl = lq.filter(i => i.e.c === '8' && i.e.pg === 'II' && !['S', 'A'].includes(stOf(i)));
+    if (gl.length) P(`${unqOf(gl)} som LQ: är innerförpackningen av glas, porslin eller stengods ska den vara i en styv mellanförpackning som tål ämnet.`, 'ADR-S 3.4.4');
+    if (adr.length && !fukt && veh.kind !== 'tank') P(`LQ-kollin som inte tål fukt, till exempel papplådor: ${tak}.`, 'ADR-S 3.4.1, 7.2.2');
+    P('LQ: märk varje kolli med LQ-märket (fyrkant på spetsen, minst 100 × 100 mm, eller minst 50 × 50 mm om kollit är för litet). Vätskor: också riktningspilar. Ställ kollin med pilarna uppåt. Syns märket inte genom ytterhöljet (overpack): märk det med "OVERPACK" (minst 12 mm höga bokstäver) och LQ-märket.', m(69, 'ADR-S 3.4.7, 3.4.11, 5.2.1.10, 7.5.1.5'));
     P('LQ: avsändaren ska meddela transportören den totala bruttovikten, så att det går att spåra.', 'ADR-S 3.4.12');
-    if (lqKg(items) > 8000) P(`LQ ${fmt(lqKg(items))} kg brutto: har transportenheten totalvikt över 12 ton ska den ha LQ-märket (minst 250 × 250 mm) fram och bak. ${veh.cont ? 'Containern ska ha märket på alla fyra sidor. ' : ''}Orange skyltar räcker om annat gods kräver dem. Tunnlar i kategori E är då förbjudna.`, m(67, 'ADR-S 3.4.13–3.4.15, 8.6.4'));
+    if (lqKg(items) > 8000) P(`LQ ${fmt(lqKg(items))} kg brutto: har transportenheten totalvikt över 12 ton ska den ha LQ-märket (minst 250 × 250 mm) fram och bak. ${veh.cont ? 'Containern ska ha märket på alla fyra sidor. ' : ''}Orange skyltar räcker om annat gods kräver dem. Tunnlar i kategori E är då förbjudna. Ta bort eller täck märket när ni inte längre kör LQ.`, m(67, 'ADR-S 3.4.13–3.4.15, 8.6.4'));
   }
   if (eq.length) {
     P(`Reducerad mängd (EQ): ${lim(eq, e => EQL[e.eq] ? `(${e.eq}) högst ${EQL[e.eq][0]} g eller ml per innerförpackning och ${EQL[e.eq][1]} g eller ml per kolli` : '– gränsen beror på ämnena i satsen')}. Olika koder i samma kolli: den strängaste gäller.`, m(66, 'ADR-S 3.5.1.2, 3.5.1.3'));
-    P('EQ: inner-, mellan- och ytterförpackning. Märk varje kolli med EQ-märket (minst 100 × 100 mm), med etikettens nummer och avsändarens eller mottagarens namn.', m(66, 'ADR-S 3.5.2, 3.5.4'));
+    P('EQ: inner-, mellan- och ytterförpackning, som är provade enligt 3.5.3. Vätska: material som suger upp allt. Märk varje kolli med EQ-märket (minst 100 × 100 mm), med etikettens nummer och avsändarens eller mottagarens namn. Syns märket inte genom ytterhöljet (overpack): märk det med "OVERPACK" (minst 12 mm höga bokstäver) och EQ-märket.', m(66, 'ADR-S 3.5.2, 3.5.3, 3.5.4'));
     P('EQ: högst 1000 kollin i varje fordon eller container. Finns en fraktsedel: skriv "FARLIGT GODS I REDUCERADE MÄNGDER" och antalet kollin.', m(66, 'ADR-S 3.5.5, 3.5.6'));
   }
   const k364 = lq.filter(i => (i.e.sp || []).includes(364));
   if (k364.length) P(`${unqOf(k364)} som LQ: bara om kollit klarar provning 6(d) enligt behörig myndighet. Fråga avsändaren eller tillverkaren. Klarar det inte provet: välj vanligt kolli.`, 'ADR-S 3.3 (364)');
-  if (lq.length || eq.length) P(`${lq.length && eq.length ? 'LQ och EQ' : lq.length ? 'LQ' : 'EQ'}: ${STANG}`, 'ADR-S 4.1.1.1, 4.1.1.2' + (lq.length ? ', 3.4.1 (d)' : '') + (eq.length ? ', 3.5.1.1 (c)' : ''));
+  if (lq.length || eq.length) P(`${lq.length && eq.length ? 'LQ och EQ' : lq.length ? 'LQ' : 'EQ'}: ${STANG}${vat.length ? ' Vätska: fyll inte förpackningen helt. Vätskan behöver plats om den blir varm.' : ''}`, 'ADR-S 4.1.1.1, 4.1.1.2' + (vat.length ? ', 4.1.1.4' : '') + (lq.length ? ', 3.4.1 (d)' : '') + (eq.length ? ', 3.5.1.1 (c)' : ''));
   if (new Set([...lq, ...eq].map(i => i.e.un)).size > 1) P('LQ och EQ: packa aldrig ihop gods som kan reagera farligt med varandra.', 'ADR-S 4.1.1.6' + (lq.length ? ', 3.4.1 (d)' : '') + (eq.length ? ', 3.5.1.1 (c)' : ''));
   if (tom.length) {
     const sm = tom.filter(i => KATA.includes(i.e.un)), ej = tom.filter(i => !sm.includes(i));
@@ -1123,6 +1132,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.15.7', d: '2026-12-27', fix: ['Begränsad och reducerad mängd (LQ och EQ): glas med frätande vätska, overpack, hur mycket ni får fylla, och säker lastning.', 'Kollin som inte tål fukt: täckt fordon eller presenning.', 'Kontrollera också före lossning, och rengör fordonet om något har läckt ut.'] },
   { v: '0.15.6', d: '2026-12-27', fix: ['Märkning av kollin: storlek, overpack, miljömärke, IBC-behållare, ammunition, gasflaskor, radioaktivt gods och bärgning.', 'Tank: ämnen som kan reagera farligt med varandra får inte vara i fack bredvid varandra.', 'Ta bort eller täck skyltar som inte gäller.', 'Fel under resan: när ni ska stanna.', 'Lasta varsamt, och skydda känsliga ämnen mot sol och värme.'] },
   { v: '0.15.5', d: '2026-12-27', fix: ['Radioaktivt gods (klass 7): högsta strålning på varje kolli, och högsta förorening på utsidan.', 'Förpackning: slaget ska vara tillåtet för godset. Fasta ämnen som kan smälta på vägen har egna krav.'] },
   { v: '0.15.4', d: '2026-12-26', fix: ['Tank och IBC: hur länge en fylld tank eller behållare får köras när datumet för kontroll har gått ut, och texten i godsdeklarationen.', 'Varning när sprängämne UN 0083 lastas med sprängämnen med ammoniumsalter.', 'Ämnen som inte tål sol och värme, ämnen som måste vara stabiliserade, och fiskmjöl som är för varmt.', 'Ammunition UN 0012, 0014 och 0055 som LQ: kollit ska klara ett prov.', 'Förpackning: stäng den rätt, rätt material, engångsflaskor med gas, smittförande ämnen och märkning av aerosoler.', 'Långa knappar i godsdeklarationen får plats på en liten telefon.'] },
