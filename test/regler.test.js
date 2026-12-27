@@ -941,8 +941,8 @@ test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinne
     return JSON.stringify([...bad].slice(0, 5)); })()`));
   assert.deepEqual(bad, []);
   const G = (rows, l, v = 'truck', m = 'CIV') => JSON.parse(run(`last('${m}','${l}',${JSON.stringify(rows)}); S.veh='${v}'; JSON.stringify(reqGroups(calc().req))`)), D = [['1202', '', 200]];
-  // Åtgärder på fordonet är överst. Det viktiga syns alltid.
-  for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) { const g = G(D, l, 'truck', m); assert.deepEqual(g.slice(0, 2).map(x => [x.k, x.t, x.show]), [['U', 'Åtgärder på fordonet', false], ['!', 'Viktigt för lasten', true]]); const t = g[1].rows.map(q => q.t).join('\n'); for (const x of [/^Rök inte/m, /^Lastsäkra alla kolli/m, /hela, rena och täta/, /^Ser ni ett fel under resan/m]) assert.match(t, x); }
+  // Åtgärder på fordonet är överst. Sedan kommer det viktiga.
+  for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) { const g = G(D, l, 'truck', m); assert.deepEqual(g.slice(0, 2).map(x => [x.k, x.t, x.show]), [['U', 'Åtgärder på fordonet', false], ['!', 'Viktigt för lasten', false]]); const t = g[1].rows.map(q => q.t).join('\n'); for (const x of [/^Rök inte/m, /^Lastsäkra alla kolli/m, /hela, rena och täta/, /^Ser ni ett fel under resan/m]) assert.match(t, x); }
   const w = G([['0081', '', 50]], 'FULL', 'truck', 'MIL').find(x => x.t === 'Övervakningsregler').rows.map(q => q.t).join('\n'); assert.match(w, /Övervaka uppställt fordon/); assert.match(w, /^Lås dörrar/m);
   const top = (rows, l, v, m) => G(rows, l, v, m).find(x => x.k === '!').rows.map(q => q.t).join('\n');
   for (const [rows, l, v, x] of [[D, 'FULL', 'truck', /^Använd bara lampor/m], [D, 'FULL', 'truck', /^Fyller ni vätska/m], [[['1965', '', 50]], 'FULL', 'truck', /gasflaskor: lägg dem/], [[['3101', '', 5]], 'FULL', 'truck', /^UN 3101: alltid täckt/m], [[['3528', '', 5]], 'FULL', 'truck', /motor eller maskin som last/], [[['1203', '', 5000]], 'FULL', 'tank', /^UN 1203 från depå/m]]) assert.match(top(rows, l, v), x);
@@ -951,7 +951,11 @@ test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinne
   // En rad utan känd grupp hamnar i Övrigt, som alltid syns.
   const o = JSON.parse(run(`JSON.stringify(reqGroups([{ t: 'a', s: '' }, { t: 'b', s: '', g: 'X' }, { t: 'c', s: '', g: 'X!' }, { t: 'd', s: '', g: '!' }, { t: 'e', s: '', g: 'U' }]))`)); assert.deepEqual(o.map(x => [x.t, x.show, x.rows.length]), [['Åtgärder på fordonet', false, 1], ['Övrigt', true, 4]]);
   // Skärmen: antal rader på stängda rullgardiner, och alla rader finns med. PDF: samma rader i samma ordning.
-  const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req" data-g="U" open><summary>Åtgärder på fordonet <span class="muted">\d+ st/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
+  const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req" data-g="U"><summary>Åtgärder på fordonet <span class="muted">\d+ st/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
+  // Alla är stängda från början, och det finns ingen knapp som öppnar alla (användaren 2026-12-27). En öppen rullgardin är kvar när sidan ritas om.
+  assert.doesNotMatch(h, /<button|Öppna alla/);
+  assert.equal(run('start().grp.size'), 0); assert.doesNotMatch(h, /<details class="req"[^>]* open>/); assert.equal(h.match(/<details class="req"/g).length, run('reqGroups(calc().req).length'));
+  assert.match(run(`S.grp.add('!'); reqList(calc())`), /data-g="!" open>/); run('S.grp.clear()');
   const pdf = JSON.parse(run(`(() => { let L; const a = pdfBytes; pdfBytes = l => { L = l; return new Uint8Array(); }; const b = savePdf; savePdf = () => {}; sumPdf(); pdfBytes = a; savePdf = b; return JSON.stringify(L.map(x => x.t)); })()`)), nr = pdf.filter(t => /^\d+\. /.test(t));
   assert.equal(nr.length, n); assert.deepEqual(nr, JSON.parse(run('JSON.stringify(reqGroups(calc().req).flatMap(x => x.rows.map(q => `${q.n}. ${q.t} (${q.s})`)))'))); assert.ok(pdf.includes('Viktigt för lasten'));
   // Texten om maskiner visar till en grupp som finns. Den gamla rubriken finns inte kvar.

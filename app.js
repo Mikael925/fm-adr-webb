@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.16.1';
+const VERSION = '0.16.2';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -22,7 +22,7 @@ const start = () => ({
   tab: Math.min(2, store.get('tab', 0)), q: '', addQ: '',
   items: store.get('items', []), // {id, qty, name, pcs, kgpc}
   mode: store.get('mode', 'MIL'), level: store.get('level', 'VALUE'),
-  heavy: store.get('heavy', false), tpl: null, veh: store.get('veh', 'truck'), grp: new Set(['U']),
+  heavy: store.get('heavy', false), tpl: null, veh: store.get('veh', 'truck'), grp: new Set(),
 });
 const S = start();
 let AMKAT = [];
@@ -287,12 +287,12 @@ function calc() {
   return { items, points, level, name, src, reason, req, warn, placards, over, lvlOver, block, split, mix, gone, stop: block ? block.stop : gone.length ? 'En artikel finns inte längre i tabell A. Ta bort den i Räkna.' : items.length && !adr.length && !m1000.length ? friText(items) + (m363.some(i => !i.big) ? ` Godsdeklaration krävs om ${over1000(m363.filter(i => !i.big))}. Svara i Räkna.` : items.some(i => SPEC55[i.e.un]) ? ' Formuläret för godsdeklaration används inte. Uppgifterna som ska stå i en handling finns i sammanfattningen.' : ' Godsdeklaration behövs inte.') : noQty.length ? 'Mängd saknas. Skriv mängden i Räkna.' : '', c1, labels: [...new Set(items.filter(i => !spOf(i.e) && !free(i.e)).flatMap(i => labelsOf(i.e)))] };
 }
 
-// Grupper för kraven. Varje rad har en kod: bokstaven är gruppen, "!" är en rad som alltid ska synas. En rad utan känd kod hamnar i "Övrigt", som alltid syns.
+// Grupper för kraven. Varje rad har en kod: bokstaven är gruppen, "!" är en viktig rad ("Viktigt för lasten"). En rad utan känd kod hamnar i "Övrigt", som alltid syns.
 const GRP = { U: 'Åtgärder på fordonet', '!': 'Viktigt för lasten', F: 'Föraren', W: 'Övervakningsregler', P: 'Papper', T: 'Tanken', L: 'Lastning och lossning', K: 'Kollin och märkning' };
 function reqGroups(req) {
   const of = ({ g = '' }) => (g[1] === '!' && GRP[g[0]] ? '!' : g.length === 1 && g !== '!' && GRP[g] ? g : ''), ks = Object.keys(GRP);
   let n = 0;
-  return [...ks, ''].map(k => ({ k, t: GRP[k] || 'Övrigt', show: k === '!' || !k, rows: req.filter(q => of(q) === k).sort((a, b) => ks.indexOf((a.g || '')[0]) - ks.indexOf((b.g || '')[0])).map(q => ({ ...q, n: ++n })) })).filter(x => x.rows.length);
+  return [...ks, ''].map(k => ({ k, t: GRP[k] || 'Övrigt', show: !k, rows: req.filter(q => of(q) === k).sort((a, b) => ks.indexOf((a.g || '')[0]) - ks.indexOf((b.g || '')[0])).map(q => ({ ...q, n: ++n })) })).filter(x => x.rows.length);
 }
 // Strängaste tunnelkoden för hela lasten (ADR-S 8.6.3.2, 8.6.4). Första bokstaven: tank, eller över 1000/5000 kg netto explosivt. Andra: övrigt.
 const TUNN = ['B', 'B1000C', 'B/D', 'B/E', 'C', 'C5000D', 'C/D', 'C/E', 'D', 'D/E', 'E'];
@@ -1139,6 +1139,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.16.2', d: '2026-12-27', fix: ['"Viktigt för lasten" är nu också en rullgardin. Alla rullgardiner är stängda från början. Knappen "Öppna alla" är borttagen.'] },
   { v: '0.16.1', d: '2026-12-27', fix: ['Motor eller maskin som last: texten visar nu rätt rubrik för etiketter på maskinen.'] },
   { v: '0.16.0', d: '2026-12-27', ny: ['Listan med krav är delad i rullgardiner. "Åtgärder på fordonet" är överst och öppen. Tryck på de andra för att öppna dem, till exempel "Övervakningsregler".', 'Det som är viktigast för lasten syns alltid.', 'Samma delar finns i PDF.'] },
   { v: '0.15.8', d: '2026-12-27', fix: ['Brandsläckare: appen visar nu alla viktgränser, också över 7,5 ton. Vikten gäller bil och släp tillsammans.'] },
@@ -1313,14 +1314,12 @@ function addResults() {
   return (hint ? `<div class="card">${esc(hint[1])}${src(hint[3])}</div>` : '') + (isUn(q) ? tabA + eget : eget + tabA);
 }
 
-// Kraven i rullgardiner. S.grp är de som är öppna. "Viktigt för lasten" och "Övrigt" syns alltid.
+// Kraven i rullgardiner. Alla är stängda från början (användaren 2026-12-27). S.grp är de som är öppna. "Övrigt" syns alltid.
 function reqList(r) {
-  const G = reqGroups(r.req), dd = G.filter(x => !x.show), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
-  return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>${dd.length ? `<button data-act="reqall">${reqAllTxt(dd.every(x => S.grp.has(x.k)))}</button>` : ''}`
+  const G = reqGroups(r.req), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
+  return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>`
     + G.map(x => x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${x.rows.length} st</span></summary><div>${x.rows.map(row).join('')}</div></details>`).join('');
 }
-const reqEls = () => [...document.querySelectorAll('details.req')];
-const reqAllTxt = all => all ? 'Stäng alla' : 'Öppna alla';
 function viewSummary() {
   const r = calc();
   let h = `<h1>Sammanfattning<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
@@ -1823,7 +1822,6 @@ document.addEventListener('click', ev => {
     case 'dgt': { const k = b.dataset.k; if (it[k]) delete it[k]; else it[k] = 1; if (k === 'old') delete it.o96; if (k === 'o96') delete it.old; if (k === 'k42') delete it.k67; if (k === 'k67') delete it.k42; save(); dgSheet(); break; }
     case 'opt': { const o = optOf(byId(it.id)); if (o) it[o[0]] = b.dataset.v; save(); render(); break; }
     case 'env': it.env = !isEnv(it); save(); render(); break;
-    case 'reqall': { const d = reqEls(), o = !d.every(x => x.open); d.forEach(x => { x.open = o; }); break; }
     case 'tglheavy': S.heavy = !S.heavy; save(); render(); break;
     case 'veh': S.veh = b.dataset.v; closeSheet(); save(); render(); break;
     case 'del': S.items.splice(i, 1); save(); render(); break;
@@ -1856,7 +1854,6 @@ document.addEventListener('click', ev => {
 document.addEventListener('toggle', ev => {
   const g = ev.target.dataset && ev.target.dataset.g; if (!g) return;
   S.grp[ev.target.open ? 'add' : 'delete'](g);
-  const b = $('[data-act=reqall]'); if (b) b.textContent = reqAllTxt(reqEls().every(x => x.open));
 }, true);
 document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.act, i = +t.dataset.i;
