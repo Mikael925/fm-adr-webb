@@ -944,6 +944,9 @@ test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinne
   // Åtgärder på fordonet är överst. Det viktiga syns alltid.
   for (const m of ['CIV', 'MIL']) for (const l of ['VALUE', 'FULL']) { const g = G(D, l, 'truck', m); assert.deepEqual(g.slice(0, 2).map(x => [x.k, x.t, x.show]), [['U', 'Åtgärder på fordonet', false], ['!', 'Viktigt för lasten', true]]); const t = g[1].rows.map(q => q.t).join('\n'); for (const x of [/^Rök inte/m, /^Lastsäkra alla kolli/m, /hela, rena och täta/, /^Ser ni ett fel under resan/m]) assert.match(t, x); }
   const w = G([['0081', '', 50]], 'FULL', 'truck', 'MIL').find(x => x.t === 'Övervakningsregler').rows.map(q => q.t).join('\n'); assert.match(w, /Övervaka uppställt fordon/); assert.match(w, /^Lås dörrar/m);
+  const top = (rows, l, v, m) => G(rows, l, v, m).find(x => x.k === '!').rows.map(q => q.t).join('\n');
+  for (const [rows, l, v, x] of [[D, 'FULL', 'truck', /^Använd bara lampor/m], [D, 'FULL', 'truck', /^Fyller ni vätska/m], [[['1965', '', 50]], 'FULL', 'truck', /gasflaskor: lägg dem/], [[['3101', '', 5]], 'FULL', 'truck', /^UN 3101: alltid täckt/m], [[['3528', '', 5]], 'FULL', 'truck', /motor eller maskin som last/], [[['1203', '', 5000]], 'FULL', 'tank', /^UN 1203 från depå/m]]) assert.match(top(rows, l, v), x);
+  assert.doesNotMatch(top(D, 'FULL'), /tål fukt/);
   assert.ok(G([['1203', '', 5000]], 'FULL', 'tank').some(x => x.k === 'T')); assert.ok(!G(D, 'FULL').some(x => x.k === 'T'));
   // En rad utan känd grupp hamnar i Övrigt, som alltid syns.
   const o = JSON.parse(run(`JSON.stringify(reqGroups([{ t: 'a', s: '' }, { t: 'b', s: '', g: 'X' }, { t: 'c', s: '', g: 'X!' }, { t: 'd', s: '', g: '!' }, { t: 'e', s: '', g: 'U' }]))`)); assert.deepEqual(o.map(x => [x.t, x.show, x.rows.length]), [['Åtgärder på fordonet', false, 1], ['Övrigt', true, 4]]);

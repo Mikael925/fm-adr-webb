@@ -288,7 +288,7 @@ function calc() {
 }
 
 // Grupper för kraven. Varje rad har en kod: bokstaven är gruppen, "!" är en rad som alltid ska synas. En rad utan känd kod hamnar i "Övrigt", som alltid syns.
-const GRP = { U: 'Åtgärder på fordonet', '!': 'Viktigt för lasten', F: 'Föraren', W: 'Övervakningsregler', P: 'Papper', T: 'Tanken', L: 'Lastning och lossning', K: 'Kollin: märkning och förpackning' };
+const GRP = { U: 'Åtgärder på fordonet', '!': 'Viktigt för lasten', F: 'Föraren', W: 'Övervakningsregler', P: 'Papper', T: 'Tanken', L: 'Lastning och lossning', K: 'Kollin och märkning' };
 function reqGroups(req) {
   const of = ({ g = '' }) => (g[1] === '!' && GRP[g[0]] ? '!' : g.length === 1 && g !== '!' && GRP[g] ? g : ''), ks = Object.keys(GRP);
   let n = 0;
@@ -409,7 +409,7 @@ function packReq(items, veh, mil) {
   const vat = kolli.filter(i => stOf(i) === 'L' && !['1', '2', '7'].includes(i.e.c) && !P200X.includes(i.e.un)), pil = kolli.filter(i => vat.includes(i) || isKryo(i.e) || i.e.un === '3363' || (i.e.c === '6.2' && !i.e.st) || (i.e.c === '1' && /VÄTSKA|FLYTANDE|, LÖSNING/i.test(i.e.sv)));
   if (pil.length) P(`Kollin med riktningspilar: lasta dem med pilarna uppåt. Förpackningar med vätska i innerförpackningar ska ha pilar på två motsatta sidor. Det finns undantag, till exempel för små innerförpackningar.${kolli.length > pil.length ? ' Lasta farliga vätskor under torrt farligt gods om det går.' : ''}`, sm(24, 'ADR-S 7.5.1.5, 5.2.1.10'), 'L');
   const fyll = items.filter(i => stOf(i) === 'L' && !['1', '2', '6.2', '7'].includes(i.e.c) && !P200X.includes(i.e.un)), ib = fyll.filter(i => /I/.test(i.e.tk || ''));
-  if (fyll.length) P(`Fyller ni vätska: fyll aldrig behållaren helt. Högsta fyllning vid 15 °C beror på när vätskan börjar koka: under 60 °C: 90 %, under 100 °C: 92 %, under 200 °C: 94 %, under 300 °C: 96 %, annars 98 %. Kokpunkten står i säkerhetsdatabladet.${ib.length ? ` ${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: högst 98 % vid 50 °C.` : ''} Några ämnen har egna gränser.`, 'ADR-S 4.1.1.4', 'K');
+  if (fyll.length) P(`Fyller ni vätska: fyll aldrig behållaren helt. Högsta fyllning vid 15 °C beror på när vätskan börjar koka: under 60 °C: 90 %, under 100 °C: 92 %, under 200 °C: 94 %, under 300 °C: 96 %, annars 98 %. Kokpunkten står i säkerhetsdatabladet.${ib.length ? ` ${veh.kind === 'ibc' ? 'FoBu och andra IBC-behållare' : 'IBC-behållare'}: högst 98 % vid 50 °C.` : ''} Några ämnen har egna gränser.`, 'ADR-S 4.1.1.4', 'K!');
   // Samemballering. MP-koderna i kolumn 9b finns inte i adr.json.
   const olika = a => new Set(a.map(i => i.e.un)).size > 1, ej1 = kolli.filter(i => i.e.c !== '1'), k7 = ej1.some(i => i.e.c === '7'), ej7 = ej1.some(i => i.e.c !== '7');
   if (olika(ej1)) P(`Olika farligt gods i samma kolli: kontrollera reglerna först (tabell A kolumn 9b, MP-koder). Packa aldrig ihop gods som kan reagera farligt med varandra. Några ämnen får aldrig packas med annat gods. Märk kollit och sätt etiketter för varje sorts gods.${ej7 ? ' Kolli med blandat gods i låda av trä eller papp: högst 100 kg.' : ''}${k7 ? ' Klass 7: packa bara det som behövs för att använda ämnet i kollit.' : ''}`, 'ADR-S 4.1.1.6, 4.1.10, 5.1.4' + (k7 ? ', 4.1.9.1.3' : ''), 'K!');
@@ -422,8 +422,8 @@ function packReq(items, veh, mil) {
   if (at.length) P(`${unqOf(at)} i IBC-behållare${veh.kind === 'ibc' ? ' (också FoBu)' : ''}: bara om ångtrycket är högst 110 kPa vid 50 °C eller högst 130 kPa vid 55 °C. Fråga leverantören.`, 'ADR-S 4.1.1.10' + (b2.length ? ', 4.1.4.2 IBC02 (BB2)' : ''), 'K');
   if (p2.length) P(`${unqOf(p2)}${p2.some(i => i.e.un === '2031' && i.e.cl === 'C1') ? ` (${p2.some(i => i.e.un !== '2031') ? 'UN 2031: ' : ''}över 55 % salpetersyra)` : ''}: fat och dunkar av plast som är enda förpackningen får vara högst 2 år gamla, inte 5 år.${g('B15').length ? `${p2.some(i => i.e.un !== '2031') ? ' UN 2031 över 55 %: samma' : ' Samma'} tid för IBC-behållare av styv plast eller med innerbehållare av plast.` : ''}`, 'ADR-S 4.1.4.1 P001 (PP81)' + (g('B15').length ? ', 4.1.4.2 IBC02 (B15)' : ''), 'K');
   const god = 'Ta med en kopia av godkännandet, eller välj i godsdeklarationen att förpackningen är godkänd.';
-  if (a.length) P(`${unqOf(a)}: bara förpackning som myndigheten har godkänt${a.some(i => i.e.un === '1614') ? ` (${a.some(i => i.e.un !== '1614') ? 'UN 1614: ' : ''}eller förpackning enligt P601)` : ''}. ${god}`, 'ADR-S 4.1.4.1 P099' + (a.some(i => pi(i.e, 'IBC99')) ? ', 4.1.4.2 IBC99' : ''), 'K');
-  if (b.length) P(`${unqOf(b)} i IBC-behållare: bara behållare som myndigheten har godkänt. ${god}`, 'ADR-S 4.1.4.2 IBC99', 'K');
+  if (a.length) P(`${unqOf(a)}: bara förpackning som myndigheten har godkänt${a.some(i => i.e.un === '1614') ? ` (${a.some(i => i.e.un !== '1614') ? 'UN 1614: ' : ''}eller förpackning enligt P601)` : ''}. ${god}`, 'ADR-S 4.1.4.1 P099' + (a.some(i => pi(i.e, 'IBC99')) ? ', 4.1.4.2 IBC99' : ''), 'K!');
+  if (b.length) P(`${unqOf(b)} i IBC-behållare: bara behållare som myndigheten har godkänt. ${god}`, 'ADR-S 4.1.4.2 IBC99', 'K!');
   if (sk.length) P(`${unqOf(sk)} i säckar: ${veh.cont ? 'sluten container' : 'täckt fordon'}, eller säckarna i en sluten, styv overpack.`, 'ADR-S 4.1.4.1 P002 (PP37)', 'L');
   if (sk2.length) P(`${unqOf(sk2)} i säckar: bara ${veh.cont ? 'sluten container' : 'täckt fordon'}. Presenning räcker inte.`, 'ADR-S 4.1.4.1 ' + [g('PP38').length && 'P002 (PP38)', g('P410').length && 'P410 (c)'].filter(Boolean).join(', '), 'L');
   const pp11 = items.filter(i => i.e.un === '1362' || (i.e.un === '1309' && i.e.pg === 'III')), pp7 = items.filter(i => i.e.un === '2000');
@@ -473,9 +473,9 @@ function tuReq(items, veh) {
   const out = [], T = i => i.e.how === 'TOM', has = (i, n) => (i.e.tu || []).includes(n);
   TU.forEach(([n, f, t]) => [[f, items.filter(i => has(i, n) && !T(i))], [t, items.filter(i => has(i, n) && T(i))]].forEach(([x, g], k) => { if (x && g.length) out.push([`${unqOf(g)}${k ? ', tömd tank' : ''}: ${x}${!k && (n === 1 || n === 2 || n === 4) ? ` Efter tömning: ${t[0].toLowerCase() + t.slice(1)}` : ''}`, `ADR-S 4.3.5 TU${n}`, 'T!']); }));
   const b = items.filter(i => i.e.un === '1203' && !T(i));
-  if (b.length) out.push(['UN 1203 från depå: lasta bara när slangen för gasåterföring är ansluten och kontrollenheten för jord och överfyllning ger klartecken. Normal hastighet: 1700–2000 liter per minut i varje ledning. Stäng tanken efter lastning och lossning, så att gas inte läcker ut.', 'ADR-S bilaga S 17.5', 'T']);
+  if (b.length) out.push(['UN 1203 från depå: lasta bara när slangen för gasåterföring är ansluten och kontrollenheten för jord och överfyllning ger klartecken. Normal hastighet: 1700–2000 liter per minut i varje ledning. Stäng tanken efter lastning och lossning, så att gas inte läcker ut.', 'ADR-S bilaga S 17.5', 'T!']);
   const u = veh.cont ? items.filter(i => (i.e.tu || []).length && /U/.test(i.e.tk || '')) : [];
-  if (u.length) out.push([`${unqOf(u)}: är containern en UN-tank? Då gäller TP-koderna i stället för kraven med TU-kod. Appen visar inte TP-koderna.`, 'ADR-S 4.2.5.3, tabell A kolumn 11', 'T']);
+  if (u.length) out.push([`${unqOf(u)}: är containern en UN-tank? Då gäller TP-koderna i stället för kraven med TU-kod. Appen visar inte TP-koderna.`, 'ADR-S 4.2.5.3, tabell A kolumn 11', 'T!']);
   return out;
 }
 // Lastning, passagerare och certifikat (v, cv och vt i adr.json: V-koder, CV-koder och fordon för tank).
@@ -492,7 +492,7 @@ function loadReq(items, level, veh, mil, exc, exr) {
   if (full) P(`Dra åt parkeringsbromsen när du parkerar.${S.veh === 'trailer' ? ' Släp utan broms: lägg minst en stoppkloss.' : ''}`, m(64, 'ADR-S 8.3.7'), 'U');
   if (!tank) P('Öppna inte kollin med farligt gods. Det gäller föraren och medhjälparen.', 'ADR-S 8.3.3', 'F');
   // Undantag: S3 (klass 6.2), S5 (UN 2908–2911) och S6 (klass 7 utan annan fara).
-  if (items.some(i => i.e.c !== '6.2' && !EXC7.includes(i.e.un) && !(i.e.c === '7' && labelsOf(i.e).every(l => l[0] === '7')))) P('Använd bara lampor utan metallyta som kan ge gnistor.', full ? m(41, 'ADR-S 8.3.4') : 'ADR-S 8.3.4', 'F');
+  if (items.some(i => i.e.c !== '6.2' && !EXC7.includes(i.e.un) && !(i.e.c === '7' && labelsOf(i.e).every(l => l[0] === '7')))) P('Använd bara lampor utan metallyta som kan ge gnistor.', full ? m(41, 'ADR-S 8.3.4') : 'ADR-S 8.3.4', 'F!');
   if (full) {
     const cert = (k, s) => P(`Certifikat om godkännande för ${k} i hytten. Kontrollera att det gäller (ett år).${veh.v === 'trailer' ? ' Släpets certifikat får vara på släpet.' : ''}`, s, 'P');
     if (tank) {
@@ -525,7 +525,7 @@ function loadReq(items, level, veh, mil, exc, exr) {
   }
   if (full && !exc && (v(1).length || items.some(i => !isFlaska(i.e) && (veh.kind !== 'ibc' || !inTank(i.e, 'fobu'))))) {
     const T = veh.cont ? 'sluten container eller container med presenning' : 'täckt fordon eller fordon med presenning';
-    P(v(1).length ? `${unqOf(v(1))}: alltid ${T}. Det gäller också andra kollin som inte tål fukt, till exempel papplådor.` : `Kollin som inte tål fukt, till exempel papplådor: ${T}.`, m(52, 'ADR-S 7.2.2' + (v(1).length ? ', 7.2.4 V1' : '')), 'L');
+    P(v(1).length ? `${unqOf(v(1))}: alltid ${T}. Det gäller också andra kollin som inte tål fukt, till exempel papplådor.` : `Kollin som inte tål fukt, till exempel papplådor: ${T}.`, m(52, 'ADR-S 7.2.2' + (v(1).length ? ', 7.2.4 V1' : '')), v(1).length ? 'L!' : 'L');
   }
   // V-koder. V5 gäller också vid 1.1.3.6 (1.1.3.6.2).
   const ut = veh.cont ? 'sluten container' : 'täckt fordon';
@@ -558,7 +558,7 @@ function loadReq(items, level, veh, mil, exc, exr) {
   if (cv(35).length) P(`${unqOf(cv(35))}: är säckar enda förpackningen, lasta dem med mellanrum så att värme kan komma ut.`, 'ADR-S 7.5.11 CV35', 'L!');
   if (cv(37).length) P(`${unqOf(cv(37))}: godset ska ha svalnat till omgivningens temperatur före lastning, om det inte är kalcinerat. Märk lastdörrarna på täckt fordon och sluten container "VARNING TÄCKT/SLUTEN INNESLUTNING ÖPPNAS FÖRSIKTIGT" med minst 25 mm höga bokstäver.`, 'ADR-S 7.5.11 CV37', 'L!');
   if (cv(9).length) P(`${unqOf(cv(9))}: kasta inte kollina och utsätt dem inte för stötar. Stuva kärlen så att de inte kan välta eller falla.`, 'ADR-S 7.5.11 CV9', 'L!');
-  if (cv(10).length) P(`${unqOf(cv(10))}, gasflaskor: lägg dem längs eller tvärs fordonet, men tvärs nära framväggen. Stabila flaskor får stå. Kila eller bind fast liggande flaskor. Korta flaskor med stor diameter (cirka 30 cm eller mer) får ligga längs överallt, med ventilskyddet mot mitten.`, 'ADR-S 7.5.11 CV10', 'L');
+  if (cv(10).length) P(`${unqOf(cv(10))}, gasflaskor: lägg dem längs eller tvärs fordonet, men tvärs nära framväggen. Stabila flaskor får stå. Kila eller bind fast liggande flaskor. Korta flaskor med stor diameter (cirka 30 cm eller mer) får ligga längs överallt, med ventilskyddet mot mitten.`, 'ADR-S 7.5.11 CV10', 'L!');
   const MARK = '"VARNING INGEN VENTILATION ÖPPNAS FÖRSIKTIGT"', g36 = cv(36), gas = mil ? items.filter(i => i.e.c === '2' && !g36.includes(i) && labelsOf(i.e).some(l => ['2.1', '2.3'].includes(l))) : [];
   if (g36.length) P(`${unqOf(g36)}: välj helst ett öppet eller ventilerat fordon. Går det inte: hindra att gas kommer in i hytten, och märk lastdörrarna ${MARK} med minst 25 mm höga bokstäver.${g36.some(i => ['2211', '3314'].includes(i.e.un)) ? ' UN 2211 och 3314: märkningen behövs inte om fordonet är märkt enligt IMDG-koden 965.' : ''}`, m(52, 'ADR-S 7.5.11 CV36'), 'L!');
   if (gas.length) P(`${unqOf(gas)}: täckt fordon ska ha tillräcklig ventilation. Går det inte: märk lastdörrarna ${MARK}.`, 'SäkI 13 kap 2 mom 52', 'L!');
@@ -665,7 +665,7 @@ function howReq(items, adr, veh, mil, fukt) {
     const f = tom.filter(i => ['2', '3', '4.1', '5.1', '6.1', '8', '9'].includes(i.e.c));
     if (f.length && veh.kind !== 'tank') P(`${unqOf(f)}, tömd: har ni tagit bort alla faror (till exempel rengjort) gäller inte ADR. Ta då bort raden.`, 'ADR-S 1.1.3.5', 'K');
     const st = tom.filter(i => !['1', '2', '7'].includes(i.e.c) && !(veh.kind === 'ibc' && inTank(i.e, 'fobu')));
-    if (st.length && veh.kind !== 'tank') P(`${unqOf(st)}, stort tömt föremål som inte går att förpacka, till exempel flexibel drivmedelstank eller militär utrustning: kör det oförpackat bara med tillstånd från myndigheten. Ta med en kopia av tillståndet tillsammans med godsdeklarationen.`, 'ADR-S 4.1.3.8', 'K');
+    if (st.length && veh.kind !== 'tank') P(`${unqOf(st)}, stort tömt föremål som inte går att förpacka, till exempel flexibel drivmedelstank eller militär utrustning: kör det oförpackat bara med tillstånd från myndigheten. Ta med en kopia av tillståndet tillsammans med godsdeklarationen.`, 'ADR-S 4.1.3.8', 'K!');
   }
   return out;
 }
@@ -693,7 +693,7 @@ function spec33(items, tank, medLq = items) {
   P(v, 'fordon som last. Stäng ventilerna mellan motor och bränsletank. Gas: stäng ventilen mellan gastank och motor, och bryt strömmen. Lasta fordonet upprätt och säkra det så att det inte kan välta. Undantag: ventilen eller strömmen måste vara på för att utrustningen ska fungera, eller tanken är tom.', 'ADR-S 3.3 (666 a, b, d)', 'L!');
   P(v.filter(i => i.e.un === '3166'), 'finns det ett metallhydridlagringssystem i fordonet, så ska det vara godkänt av behörig myndighet.', 'ADR-S 3.3 (666 c)', 'L');
   P(v.filter(i => +i.e.un >= 3556), 'är fordonet förpackat ska kollit ha märkning och etiketter.', 'ADR-S 3.3 (666 e), 5.2', 'K');
-  P(m, 'motor eller maskin som last. Stäng ventiler och öppningar. Ställ maskinen så att inget kan läcka ut. Säkra den så att den inte kan röra sig.', 'ADR-S 3.3 (363 h, i)', 'L');
+  P(m, 'motor eller maskin som last. Stäng ventiler och öppningar. Ställ maskinen så att inget kan läcka ut. Säkra den så att den inte kan röra sig.', 'ADR-S 3.3 (363 h, i)', 'L!');
   P(mv, `över 60 liter bränsle och kapacitet över 450 liter: etikett ${[...new Set(mv.flatMap(i => labelsOf(i.e)))].join(', ')} på två motstående sidor av maskinen. Kapacitet över 3000 liter: storetiketter i stället.`, 'ADR-S 3.3 (363 j)', 'K');
   P(mg, 'bränsletank över 450 liter vattenvolym: etikett 2.1 på två motstående sidor av maskinen. Över 1000 liter: storetiketter i stället.', 'ADR-S 3.3 (363 k)', 'K');
   P([...v, ...m], 'är ett litium- eller natriumjonbatteri i fordonet eller maskinen skadat så att säkerheten påverkas? Ta bort batteriet och kör det enligt särbestämmelse 376. Går det inte att ta bort säkert, eller att kontrollera, får fordonet eller maskinen bogseras eller köras enligt villkoren här.', 'ADR-S 3.3 (667 b, c)', 'L!');
