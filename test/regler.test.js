@@ -979,6 +979,7 @@ test('Checklista för fordonet: rött tills allt är bockat, rött igen när nå
   run('tick()'); assert.deepEqual(J('st()'), [true, all, all]); assert.match(run('reqList(calc())'), /chklist done"[^]*✓ Alla \d+ klara/);
   // Ny mängd eller nytt ämne: bara kontrollen före lastning (överlast) ska göras igen.
   run('S.items[0].qty = 300; save()'); assert.equal(J('st()')[0], false); assert.equal(J('left()').length, 1); assert.match(J('left()')[0], /^Före lastning.*överlastat/); run('tick()');
+  run('S.items.push({ ...S.items[0] }); save()'); assert.match(J('left()').join(), /^Före lastning/); run('S.items.pop(); save(); tick()'); // samma vara en gång till
   add('1263', 'III'); assert.equal(J('st()')[0], false); assert.equal(J('left()').length, 1); assert.match(J('left()')[0], /^Före lastning/);
   // Högre krav ger nya åtgärder. Tillbaka igen: det som försvann är inte längre bockat.
   run('tick()'); run(`S.level = 'FULL'; save()`); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); run('tick()'); assert.equal(J('st()')[0], true);
@@ -1021,7 +1022,7 @@ test('Checklista: märken som sitter på fordonet har egna rutor', async () => {
   for (const [t, a] of [
     [U(mix, 'FULL', 'tankc'), [/Syns containerns storetiketter och miljömärken inte.*5\.3\.1\.3, 5\.3\.6\.1/, /Syns sifferskyltarna.*3000 liter.*5\.3\.2\.1\.5/]],
     [U(D, 'FULL', 'hook'), [/Syns containerns storetiketter/, /växelflaket.*sitta kvar.*bilaga S 10\.2/]],
-    [U(D, 'FULL', 'trailer'), [/Kopplas släpet loss.*orange skylt bak\. \|/, /Ställer ni upp släpet/]], [U(D, 'FULL', 'trailer', 'MIL'), [/skylt även fram.*mom 43, 49/]],
+    [U(D, 'FULL', 'trailer'), [/Kopplas släpet loss.*orange skylt bak\. \|/, /Ställer ni upp släpet/]], [U(D, 'FULL', 'trailer', 'MIL'), [/skylt även fram.*mom 43, 49/]], [U(D, 'FULL', 'hook', 'MIL'), [/Syns containerns.*kap 2 mom 47, 48$/m]],
     [U([['1965', '', 50]], 'FULL', 'truck'), [/UN 1965 i täckt fordon.*INGEN VENTILATION.*hytten.*CV36/]], [U([['1965', '', 50]], 'VALUE', 'truck', 'MIL'), [/INGEN VENTILATION.*mom 52/]], [U([['3170', 'II', 50]], 'FULL', 'truck'), [/INNESLUTNING ÖPPNAS.*CV37/]],
     [U([['1845', '', 50]], 'VALUE', 'truck'), [/varningsmärke för kvävning/]], [U([['1845', '', 50], ['1203', '', 50]], 'FULL', 'truck'), [/varningsmärke för kvävning/]], [U([['3359', '', 1]], 'VALUE', 'truck'), [/varningsmärke för gasbehandling/]],
     [U([['1203', '', 5000]], 'FULL', 'tank'), [/33 \/ 1203 \(räcker bara om inget annat gods/]], [U([['1203', '', 500]], 'FULL', 'fobu'), [/miljömärke på två.*5\.2\.1\.8\.1, 5\.2\.1\.8\.2/]],

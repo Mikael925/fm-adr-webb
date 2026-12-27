@@ -1337,11 +1337,11 @@ function signReq(r) {
   m.ibc.forEach(b => p.push(`varje IBC med UN ${b.un}: "UN ${b.un}" och etikett ${b.l.filter(l => l !== 'M').join(', ')}${b.l.includes('M') ? ' och miljömärke' : ''} på två motstående sidor`));
   if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning" längre upp.`, s: 'ADR-S ' + [m.ibc.length && '5.2.1.4, 5.2.2.1.7', m.ibc.some(b => b.l.includes('M')) && '5.2.1.8.1, 5.2.1.8.2', ((m.front && m.front.length) || m.side.length) && '5.3.2.1', (m.plc.includes('H') || (m.hot1 && m.hot1.length)) && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
   const V = vehOf(S.veh), mil = S.mode === 'MIL', U = (t, a, k) => r.req.push({ t, s: a + (mil && k ? `, SäkI 13 kap 2 mom ${k}` : ''), g: 'U' });
-  if (m.full && V.cont && m.plc.some(l => l !== 'M' && l !== 'H')) { const e = m.plc.includes('M'); U(`Syns containerns storetiketter${e ? ' och miljömärken' : ''} inte utanför fordonet: sätt samma på fordonets båda långsidor och bak.`, 'ADR-S 5.3.1.3' + (e ? ', 5.3.6.1' : ''), '46, 47'); }
+  if (m.full && V.cont && m.plc.some(l => l !== 'M' && l !== 'H')) { const e = m.plc.includes('M'); U(`Syns containerns storetiketter${e ? ' och miljömärken' : ''} inte utanför fordonet: sätt samma på fordonets båda långsidor och bak.`, 'ADR-S 5.3.1.3' + (e ? ', 5.3.6.1' : ''), e ? '47, 48' : '47'); }
   if (V.v === 'tankc' && m.side.length) U('Syns sifferskyltarna på tankcontainerns sidor inte utanför fordonet: sätt samma orange skyltar på fordonets långsidor. Behövs inte om tanken är högst 3000 liter.', 'ADR-S 5.3.2.1.5');
   if (m.full && V.v === 'trailer') U(`Kopplas släpet loss under transporten: släpet ska ha orange skylt bak.${mil ? ' Uppställt släp med farligt gods i Sverige: skylt även fram.' : ''}`, 'ADR-S 5.3.2.1.1', '43, 49');
   if (m.full && (V.v === 'trailer' || V.v === 'hook')) U(`Ställer ni upp ${V.v === 'hook' ? 'växelflaket' : 'släpet'} med farligt gods i Sverige: låt orange skyltar, storetiketter och märken som krävs sitta kvar.`, 'ADR-S bilaga S 10.2', '49');
-  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = [...new Set(r.items.map(i => [i.e.id, i.e.how || '', i.qty].join(' ')))].sort().join();
+  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = r.items.map(i => [i.e.id, i.e.how || '', i.qty].join(' ')).sort().join();
   r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; });
 }
 // Bockarna: { nyckel: tid }. Nyckeln har fordonet och hela texten, så att en ändrad åtgärd inte är bockad.
