@@ -1064,3 +1064,11 @@ test('Checklista: "Viktigt för lasten"', async () => {
     run('S.items.push({ ...S.items[0], qty: 5 }); save()'); const v = J('V()'); assert.ok(v.some(t => /^Lastsäkra/.test(t))); assert.ok(v.some(t => /^Kontrollera att kollina är hela/.test(t))); assert.ok(!v.some(t => /^Rök inte|^Ser ni ett fel/.test(t))); }
   assert.doesNotMatch(run('reqList(calc())'), /Läs också/);
 });
+
+test('Start: knappen "Mål, syfte och krav" öppnar en ruta', async () => {
+  const run = await app(); run(`S.q = ''`);
+  const v = run('viewSearch()'); assert.match(v, /data-act="msk"/); assert.ok(v.indexOf('Vid nödläge') < v.indexOf('data-act="msk"'));
+  run('mskSheet()'); const html = run(`$('#sheet-body').innerHTML`);
+  for (const t of ['Mål', 'Syfte', 'Krav på dig som använder appen']) assert.ok(html.includes(`<b>${t}</b>`), t);
+  assert.match(html, /data-act="close"/);
+});

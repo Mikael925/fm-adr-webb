@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.19.0';
+const VERSION = '0.20.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1148,6 +1148,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.20.0', d: '2026-12-27', ny: ['Ny knapp på Start: "Mål, syfte och krav". Den säger kort vad appen är till för, och vad som krävs av dig.'] },
   { v: '0.19.0', d: '2026-12-27', ny: ['"Viktigt för lasten" är nu också en checklista med rutor, till exempel för lastsäkring. Ändrar du lasten ska du bocka den igen.'] },
   { v: '0.18.1', d: '2026-12-27', fix: ['Långa namn på ämnen, till exempel UN 0113, ryms nu på skärmen i telefonen.'] },
   { v: '0.18.0', d: '2026-12-27', ny: ['"Papper", "Lastning och lossning" och "Kollin och märkning" är nu också checklistor med rutor. Varje rubrik är röd tills allt i den är bockat, sedan grön.', 'Ändrar du lasten ska du kontrollera kollina, lastningen och godsdeklarationen igen.', 'Knappen "Återställ" tar bort bockarna i alla checklistor.'] },
@@ -1200,12 +1201,23 @@ function histSheet() {
     + HISTORIK.map((h, i) => `<details class="sub"${i ? '' : ' open'}><summary>v${esc(h.v)} <span class="muted">${esc(h.d)}</span></summary><div>${list('Nytt', h.ny)}${list('Rättat', h.fix)}</div></details>`).join(''));
 }
 
+// Knappen "Mål, syfte och krav" på Start. Användaren har godkänt texten (2026-12-27), ändra den inte utan att fråga.
+const MSK = [
+  ['Mål', ['Föraren ska kunna lasta, märka och köra farligt gods rätt och säkert.']],
+  ['Syfte', ['Göra reglerna i ADR-S och SäkI 13 enkla att följa.', 'Räkna poäng och visa vad som ska göras på fordonet, med källa.', 'Minska risken för fel och olyckor.']],
+  ['Krav på dig som använder appen', ['Ha den utbildning som transporten kräver.', 'Skriv in rätt UN-nummer och mängd. Fel uppgifter ger fel svar.', 'Gå igenom alla checklistor innan du kör.', 'Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef eller säkerhetsrådgivare gäller alltid först.']],
+];
+function mskSheet() {
+  sheet('<h2>Mål, syfte och krav</h2>' + MSK.map(([t, l]) => `<div class="para"><b>${t}</b><ul class="hist">${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join(''));
+}
+
 function viewSearch() {
   const q = S.q;
   let h = `<h1>FM-ADR<span class="sp"></span><button class="tb" data-act="hist" aria-label="Versionshistorik, v${VERSION} Testbuild">v${VERSION} · Testbuild ▾</button><button class="small" data-act="upd">Uppdatera</button></h1><p class="muted">Sök på UN-nummer, namn, M-nr eller fråga (t.ex. "brandsläckare", "diesel", "orange skylt").</p>
   <input type="search" id="q" aria-label="Sök" placeholder="Sök…" value="${esc(q)}" autocomplete="off">`;
   if (!q.trim()) {
     h += `<div class="card"><b>Vid nödläge</b><div class="nod">${NOD.map((n, i) => `<button data-act="nod" data-i="${i}">${n[0]} ${n[1]}</button>`).join('')}</div></div>
+    <button class="big" data-act="msk">Mål, syfte och krav</button>
     <details><summary>💡 Tips</summary><div>
     <div class="para"><b>Du kan använda FM-ADR utan internet.</b>Gör så här en gång, med internet:</div>
     <div class="para"><b>iPhone (Safari)</b>1. Öppna sidan i Safari.<br>2. Tryck på Dela (fyrkant med pil upp).<br>3. Tryck på "Lägg till på hemskärmen".<br>4. Tryck på "Lägg till".</div>
@@ -1862,6 +1874,7 @@ document.addEventListener('click', ev => {
   const it = S.items[i];
   switch (a) {
     case 'q': S.q = b.dataset.q; render(); break;
+    case 'msk': mskSheet(); break;
     case 'nod': { const n = NOD[+b.dataset.i]; sheet(`<h2>${n[0]} ${n[1]}</h2>` + n[2].map(([t, x, k]) => `<div class="para"><b>${esc(t)}</b>${esc(x)}${src(k)}</div>`).join('')); break; }
     case 'add': addItem(b.dataset.id); break;
     case 'addown': { const o = own()[i], m = adrFor(o); if (!m.rows.length) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } if (m.sure) addOwn(o, m.sure.id, m.cl); else pickSheet(i, o, m); break; }
