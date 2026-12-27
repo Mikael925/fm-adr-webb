@@ -1139,7 +1139,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
-  { v: '0.16.2', d: '2026-12-27', fix: ['"Viktigt för lasten" är nu också en rullgardin. Alla rullgardiner är stängda från början.'] },
+  { v: '0.16.2', d: '2026-12-27', fix: ['"Viktigt för lasten" är nu också en rullgardin. Alla rullgardiner är stängda från början. Knappen "Öppna alla" är borttagen.'] },
   { v: '0.16.1', d: '2026-12-27', fix: ['Motor eller maskin som last: texten visar nu rätt rubrik för etiketter på maskinen.'] },
   { v: '0.16.0', d: '2026-12-27', ny: ['Listan med krav är delad i rullgardiner. "Åtgärder på fordonet" är överst och öppen. Tryck på de andra för att öppna dem, till exempel "Övervakningsregler".', 'Det som är viktigast för lasten syns alltid.', 'Samma delar finns i PDF.'] },
   { v: '0.15.8', d: '2026-12-27', fix: ['Brandsläckare: appen visar nu alla viktgränser, också över 7,5 ton. Vikten gäller bil och släp tillsammans.'] },
@@ -1316,12 +1316,10 @@ function addResults() {
 
 // Kraven i rullgardiner. Alla är stängda från början (användaren 2026-12-27). S.grp är de som är öppna. "Övrigt" syns alltid.
 function reqList(r) {
-  const G = reqGroups(r.req), dd = G.filter(x => !x.show), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
-  return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>${dd.length ? `<button data-act="reqall">${reqAllTxt(dd.every(x => S.grp.has(x.k)))}</button>` : ''}`
+  const G = reqGroups(r.req), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
+  return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>`
     + G.map(x => x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${x.rows.length} st</span></summary><div>${x.rows.map(row).join('')}</div></details>`).join('');
 }
-const reqEls = () => [...document.querySelectorAll('details.req')];
-const reqAllTxt = all => all ? 'Stäng alla' : 'Öppna alla';
 function viewSummary() {
   const r = calc();
   let h = `<h1>Sammanfattning<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
@@ -1824,7 +1822,6 @@ document.addEventListener('click', ev => {
     case 'dgt': { const k = b.dataset.k; if (it[k]) delete it[k]; else it[k] = 1; if (k === 'old') delete it.o96; if (k === 'o96') delete it.old; if (k === 'k42') delete it.k67; if (k === 'k67') delete it.k42; save(); dgSheet(); break; }
     case 'opt': { const o = optOf(byId(it.id)); if (o) it[o[0]] = b.dataset.v; save(); render(); break; }
     case 'env': it.env = !isEnv(it); save(); render(); break;
-    case 'reqall': { const d = reqEls(), o = !d.every(x => x.open); d.forEach(x => { x.open = o; }); break; }
     case 'tglheavy': S.heavy = !S.heavy; save(); render(); break;
     case 'veh': S.veh = b.dataset.v; closeSheet(); save(); render(); break;
     case 'del': S.items.splice(i, 1); save(); render(); break;
@@ -1857,7 +1854,6 @@ document.addEventListener('click', ev => {
 document.addEventListener('toggle', ev => {
   const g = ev.target.dataset && ev.target.dataset.g; if (!g) return;
   S.grp[ev.target.open ? 'add' : 'delete'](g);
-  const b = $('[data-act=reqall]'); if (b) b.textContent = reqAllTxt(reqEls().every(x => x.open));
 }, true);
 document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.act, i = +t.dataset.i;

@@ -952,7 +952,8 @@ test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinne
   const o = JSON.parse(run(`JSON.stringify(reqGroups([{ t: 'a', s: '' }, { t: 'b', s: '', g: 'X' }, { t: 'c', s: '', g: 'X!' }, { t: 'd', s: '', g: '!' }, { t: 'e', s: '', g: 'U' }]))`)); assert.deepEqual(o.map(x => [x.t, x.show, x.rows.length]), [['Åtgärder på fordonet', false, 1], ['Övrigt', true, 4]]);
   // Skärmen: antal rader på stängda rullgardiner, och alla rader finns med. PDF: samma rader i samma ordning.
   const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req" data-g="U"><summary>Åtgärder på fordonet <span class="muted">\d+ st/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
-  // Alla är stängda från början. En öppen rullgardin är kvar när sidan ritas om.
+  // Alla är stängda från början, och det finns ingen knapp som öppnar alla (användaren 2026-12-27). En öppen rullgardin är kvar när sidan ritas om.
+  assert.doesNotMatch(h, /<button|Öppna alla/);
   assert.equal(run('start().grp.size'), 0); assert.doesNotMatch(h, /<details class="req"[^>]* open>/); assert.equal(h.match(/<details class="req"/g).length, run('reqGroups(calc().req).length'));
   assert.match(run(`S.grp.add('!'); reqList(calc())`), /data-g="!" open>/); run('S.grp.clear()');
   const pdf = JSON.parse(run(`(() => { let L; const a = pdfBytes; pdfBytes = l => { L = l; return new Uint8Array(); }; const b = savePdf; savePdf = () => {}; sumPdf(); pdfBytes = a; savePdf = b; return JSON.stringify(L.map(x => x.t)); })()`)), nr = pdf.filter(t => /^\d+\. /.test(t));
