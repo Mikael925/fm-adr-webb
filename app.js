@@ -1343,12 +1343,12 @@ function signReq(r) {
   if (V.v === 'tankc' && m.side.length) U('Syns sifferskyltarna på tankcontainerns sidor inte utanför fordonet: sätt samma orange skyltar på fordonets långsidor. Behövs inte om tanken är högst 3000 liter.', 'ADR-S 5.3.2.1.5');
   if (m.full && V.v === 'trailer') U(`Kopplas släpet loss under transporten: släpet ska ha orange skylt bak.${mil ? ' Uppställt släp med farligt gods i Sverige: skylt även fram.' : ''}`, 'ADR-S 5.3.2.1.1', '43, 49');
   if (m.full && (V.v === 'trailer' || V.v === 'hook')) U(`Ställer ni upp ${V.v === 'hook' ? 'växelflaket' : 'släpet'} med farligt gods i Sverige: låt orange skyltar, storetiketter och märken som krävs sitta kvar.`, 'ADR-S bilaga S 10.2', '49');
-  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = r.items.map(i => [i.e.id, i.e.how || '', i.qty].join(' ')).sort().join();
-  r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; else if (q.g === 'K' || q.g === 'L' || (q.g === 'P' && /godsdeklaration|transportdokument|handling/i.test(q.t))) q.k = load; }); // ny last: nya kollin och nya papper
+  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = r.items.map(i => [i.e.id, i.e.how || '', i.qty, i.pk || '', i.pkd || ''].join(' ')).sort().join();
+  r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; else if (q.g === 'K' || q.g === 'L' || (q.g === 'P' && !/^(Skriftliga instruktioner|Certifikat om godkännande)/.test(q.t))) q.k = load; }); // ny last: nya kollin och nya papper
 }
-// Bockarna: { nyckel: tid }. Nyckeln har fordonet (inte för kollin) och hela texten, så att en ändrad åtgärd inte är bockad.
+// Bockarna: { nyckel: tid }. Nyckeln har fordonet (för kollin bara slaget: kollin, IBC eller tank) och hela texten, så att en ändrad åtgärd inte är bockad.
 const CHK_H = 12; // timmar som en bock gäller. En gammal bock får inte visa grönt vid nästa körning.
-const chkKey = q => [q.g === 'K' ? '' : S.veh, q.t, q.k].join('|'); // kollin är samma på ett annat fordon
+const chkKey = q => [q.g === 'K' ? vehOf(S.veh).kind : S.veh, q.t, q.k].join('|'); // kollin är samma på ett annat fordon, men inte i FoBu eller tank
 const chkRows = (r, g) => r.items.length ? r.req.filter(q => g ? q.g === g : CHK.includes(q.g)) : [];
 function chkGet() { const n = Date.now(); return Object.fromEntries(Object.entries(store.get('chk', {})).filter(([, t]) => t <= n && n - t < CHK_H * 36e5)); }
 // Åtgärder som inte längre finns i listan tappar bocken. Kommer de tillbaka ska de göras igen.
@@ -1364,7 +1364,7 @@ function reqList(r) {
   const G = reqGroups(r.req), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
   const c = chkGet(), chk = x => CHK.includes(x.k) && r.items.length > 0;
   const box = q => `<label class="card row"><input type="checkbox" data-act="chk" data-k="${esc(chkKey(q))}"${c[chkKey(q)] ? ' checked' : ''}><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></label>`;
-  const chkBody = x => `<p class="muted">Bocka när punkten är klar. Gäller den senare (till exempel parkering), eller gäller den inte er: bocka när du har läst den. Ny transport eller nytt fordon? Tryck på Återställ. Bockarna tas bort efter ${CHK_H} timmar.</p>${r.over ? '<p class="no">Lasten har ett fel eller saknar mängd. Listan blir inte grön förrän det är rättat.</p>' : ''}${x.rows.map(box).join('')}${lokal('Bockarna sparas', 'dem')}`;
+  const chkBody = x => `<p class="muted">Bocka när punkten är klar. Gäller den senare (till exempel parkering), eller gäller den inte er: bocka när du har läst den. Ny transport eller nytt fordon? Tryck på Återställ. Bockarna tas bort efter ${CHK_H} timmar.</p>${x.k !== 'U' && G.some(y => y.k === '!') ? `<p><b>Läs också "${GRP['!']}".</b> Där står till exempel hur ni lastsäkrar.</p>` : ''}${r.over ? '<p class="no">Lasten har ett fel eller saknar mängd. Listan blir inte grön förrän det är rättat.</p>' : ''}${x.rows.map(box).join('')}${lokal('Bockarna sparas', 'dem')}`;
   return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>`
     + (G.some(chk) ? '<div class="chkreset"><button class="small" data-act="chkask">↺ Återställ</button></div>' : '')
     + G.map(x => { const st = chk(x) && chkState(r, x.k); return x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req${chk(x) ? ` chklist ${st.done ? 'done' : 'todo'}` : ''}" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${chk(x) ? st.txt : x.rows.length + ' st'}</span></summary><div>${chk(x) ? chkBody(x) : x.rows.map(row).join('')}</div></details>`; }).join('');
@@ -1816,7 +1816,7 @@ async function updateApp() {
 }
 // ---------- Popup ----------
 function sheet(html, foot = `<button class="big" data-act="close">Stäng</button>`) { $('#sheet-body').innerHTML = html + foot; $('#sheet').hidden = false; }
-function closeSheet() { $('#sheet').hidden = true; }
+function closeSheet() { $('#sheet').hidden = true; chkOld(); } // godsdeklarationen kan ha ändrat antal kollin
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   sheet(`<h2>Mallar</h2>${lokal('Mallarna sparas', 'dem')}<div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
