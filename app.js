@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.18.0';
+const VERSION = '0.18.1';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1147,6 +1147,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.18.1', d: '2026-12-27', fix: ['Långa namn på ämnen, till exempel UN 0113, ryms nu på skärmen i telefonen.'] },
   { v: '0.18.0', d: '2026-12-27', ny: ['"Papper", "Lastning och lossning" och "Kollin och märkning" är nu också checklistor med rutor. Varje rubrik är röd tills allt i den är bockat, sedan grön.', 'Ändrar du lasten ska du kontrollera kollina, lastningen och godsdeklarationen igen.', 'Knappen "Återställ" tar bort bockarna i alla checklistor.'] },
   { v: '0.17.2', d: '2026-12-27', fix: ['Checklistan för fordonet har fler rader: skyltar utanpå fordonet när containerns inte syns, varningstext på lastdörrar för gas, märke för torris och gasbehandling, och skyltar på släp som kopplas loss eller ställs upp.', 'Ändrar du mängden ska du kontrollera fordonet före lastning igen.', 'Gamla bockar försvinner efter 12 timmar också när sidan är öppen.', 'Skylt med siffror fram och bak: listan säger när det inte räcker.'] },
   { v: '0.17.1', d: '2026-12-27', fix: ['Checklistan för fordonet: knappen "Återställ" är mindre och ligger ovanför listan. Appen frågar "Är du säker?" innan bockarna tas bort.'] },

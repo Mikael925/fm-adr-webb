@@ -77,3 +77,5 @@ button.tb{background:none;min-height:48px}.hist{margin:4px 0 0;padding-left:20px
 @media(prefers-reduced-motion:reduce){.chklist summary,.chklist.done summary{animation:none}}
 .chklist label.card{cursor:pointer}.chklist input{width:32px;height:32px;flex:none;margin:8px 4px 8px 0;accent-color:#15803d}
 .chkreset{display:flex;justify-content:flex-end;margin:8px 0 0}.chkreset button{font-size:14px;background:var(--s2);color:var(--t)}
+/* Långa ämnesnamn bryts, så att sidan inte blir bredare än skärmen */
+.card,.hit,.para,details>div{overflow-wrap:anywhere}
