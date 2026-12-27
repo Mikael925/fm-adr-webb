@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.16.0';
+const VERSION = '0.16.1';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -964,7 +964,7 @@ function markBase(r) {
   const m = { v, full, block: null, txt: [], front: null, rear: null, side: [], plc: [], parts: [], ibc: [] };
   const T = (t, s, no) => m.txt.push([t, s, no]);
   if (!r.items.length) return m;
-  if (!act(r.items).length) { m.full = false; const m3 = r.items.some(i => spOf(i.e) === '363'); T(friText(r.items) + (m3 ? ` Inga orange skyltar på fordonet, utom när ${over1000(r.items.filter(i => spOf(i.e) === '363'))} och färden går genom en tunnel med restriktion. Stora maskiner kan behöva etiketter eller storetiketter på maskinen. Se listan Gör på fordonet.` : ' Inga orange skyltar och inga storetiketter.'), m3 ? 'ADR-S 3.3 (363 j–l)' : r.items.some(i => spOf(i.e)) ? 'ADR-S 3.3 (666)' : r.items.some(i => i.e.how) ? 'ADR-S 3.4.1, 3.5.1.1' : r.items.some(i => i.e.un === '1845') ? 'ADR-S 5.5.3.1.1' : r.items.some(i => i.e.un === '3359') ? 'ADR-S 5.5.2.1.1' : 'ADR-S tabell A'); return m; }
+  if (!act(r.items).length) { m.full = false; const m3 = r.items.some(i => spOf(i.e) === '363'); T(friText(r.items) + (m3 ? ` Inga orange skyltar på fordonet, utom när ${over1000(r.items.filter(i => spOf(i.e) === '363'))} och färden går genom en tunnel med restriktion. Stora maskiner kan behöva etiketter eller storetiketter på maskinen. Se "${GRP.K}" längre ned.` : ' Inga orange skyltar och inga storetiketter.'), m3 ? 'ADR-S 3.3 (363 j–l)' : r.items.some(i => spOf(i.e)) ? 'ADR-S 3.3 (666)' : r.items.some(i => i.e.how) ? 'ADR-S 3.4.1, 3.5.1.1' : r.items.some(i => i.e.un === '1845') ? 'ADR-S 5.5.3.1.1' : r.items.some(i => i.e.un === '3359') ? 'ADR-S 5.5.2.1.1' : 'ADR-S tabell A'); return m; }
   if (r.block) { m.block = r.block; m.full = false; T(blockPre(r.block) + r.block.t, r.block.s, true); return m; }
   if (!full) {
     if (r.lvlOver) T(`${r.name} gäller inte för den här lasten. Välj ADR fullt. Då visar appen rätt skyltar och storetiketter.`, r.src, true);
@@ -1139,6 +1139,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.16.1', d: '2026-12-27', fix: ['Motor eller maskin som last: texten visar nu rätt rubrik för etiketter på maskinen.'] },
   { v: '0.16.0', d: '2026-12-27', ny: ['Listan med krav är delad i rullgardiner. "Åtgärder på fordonet" är överst och öppen. Tryck på de andra för att öppna dem, till exempel "Övervakningsregler".', 'Det som är viktigast för lasten syns alltid.', 'Samma delar finns i PDF.'] },
   { v: '0.15.8', d: '2026-12-27', fix: ['Brandsläckare: appen visar nu alla viktgränser, också över 7,5 ton. Vikten gäller bil och släp tillsammans.'] },
   { v: '0.15.7', d: '2026-12-27', fix: ['Begränsad och reducerad mängd (LQ och EQ): glas med frätande vätska, overpack, hur mycket ni får fylla, och säker lastning.', 'Kollin som inte tål fukt: täckt fordon eller presenning.', 'Kontrollera också före lossning, och rengör fordonet om något har läckt ut.'] },
