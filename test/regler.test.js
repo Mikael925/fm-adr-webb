@@ -953,7 +953,7 @@ test('Kraven i rullgardiner: varje rad en gång, med grupp, och inget försvinne
   // Skärmen: antal rader på stängda rullgardiner, och alla rader finns med. PDF: samma rader i samma ordning.
   const h = run(`last('CIV','FULL',${JSON.stringify(D)}); reqList(calc())`), n = run('calc().req.length'); assert.equal(h.match(/class="card row"/g).length, n); assert.match(h, /<details class="req chklist todo" data-g="U"><summary>Åtgärder på fordonet <span class="muted">0 av \d+ klara/); assert.match(h, /data-g="W"><summary>Övervakningsregler <span class="muted">\d+ st|data-g="F"><summary>Föraren <span class="muted">\d+ st/);
   // Alla är stängda från början, och det finns ingen knapp som öppnar alla (användaren 2026-12-27). En öppen rullgardin är kvar när sidan ritas om.
-  assert.deepEqual(h.match(/<button[^>]*>/g), ['<button class="big" data-act="chkclr">']); assert.doesNotMatch(h, /Öppna alla/);
+  assert.deepEqual(h.match(/<button[^>]*>/g), ['<button class="small" data-act="chkask">']); assert.doesNotMatch(h, /Öppna alla/);
   assert.equal(run('start().grp.size'), 0); assert.doesNotMatch(h, /<details class="req[^>]* open>/); assert.equal(h.match(/<details class="req/g).length, run('reqGroups(calc().req).length'));
   assert.match(run(`S.grp.add('!'); reqList(calc())`), /data-g="!" open>/); run('S.grp.clear()');
   const pdf = JSON.parse(run(`(() => { let L; const a = pdfBytes; pdfBytes = l => { L = l; return new Uint8Array(); }; const b = savePdf; savePdf = () => {}; sumPdf(); pdfBytes = a; savePdf = b; return JSON.stringify(L.map(x => x.t)); })()`)), nr = pdf.filter(t => /^\d+\. /.test(t));
@@ -970,7 +970,9 @@ test('Checklista för fordonet: rött tills allt är bockat, rött igen när nå
     const left = () => { const c = chkGet(); return chkRows(calc()).filter(q => !c[chkKey(q)]).map(q => q.t); };`);
   const J = c => JSON.parse(run(`JSON.stringify(${c})`)), add = (un, v, x = {}) => run(`S.items.push({ id: DB.rows.find(e => e.un === '${un}' && (!'${v}' || e.pg === '${v}' || e.cl === '${v}')).id, qty: 5, name: '', pcs: 0, kgpc: 0, ...${JSON.stringify(x)} }); save()`);
   // Ingen last: inga rutor och ingen färg.
-  run(`last('CIV','VALUE',[]); store.set('chk', {})`); assert.doesNotMatch(run('reqList(calc())'), /chklist|checkbox/);
+  run(`last('CIV','VALUE',[]); store.set('chk', {})`); assert.doesNotMatch(run('reqList(calc())'), /chklist|checkbox|chkask/);
+  // Återställ ligger ovanför listan. Bara "Ja" tar bort bockarna.
+  assert.match(run(`last('CIV','VALUE',[['1202','',200]]); reqList(calc())`), /data-act="chkask"[^]*data-g="U"/); assert.match(read('app.js'), /case 'chkno': closeSheet\(\); break;/);
   // En ruta per åtgärd. Grönt först när den sista är bockad.
   run(`last('CIV','VALUE',[['1202','',200]]); save()`); const [d0, n0, all] = J('st()'); assert.deepEqual([d0, n0], [false, 0]); assert.equal(run('reqList(calc())').match(/type="checkbox"/g).length, all);
   run(`{ const k = chkRows(calc()).map(chkKey); store.set('chk', Object.fromEntries(k.slice(1).map(x => [x, Date.now()]))); }`); assert.deepEqual(J('st()'), [false, all - 1, all]);
