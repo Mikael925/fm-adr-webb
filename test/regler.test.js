@@ -1055,3 +1055,5 @@ test('Checklistor för papper, lastning och kollin', async () => {
   run(`last('CIV','VALUE',[['1203','',5000]]); save(); tickAll()`); assert.deepEqual(J('klar()'), [false, false, false, false]);
   run(`last('CIV','VALUE',[['1202','',5,{ how: 'LQ' }]]); save()`); assert.match(run('reqList(calc())'), /chkask/);
 });
+
+test('Långa ämnesnamn bryts i korten', () => { assert.match(read('style.css'), /\.card,\.hit,\.para,details>div\{overflow-wrap:anywhere\}/); });
