@@ -1078,3 +1078,29 @@ test('Ny ruta börjar överst, öppen ruta stannar kvar', async () => {
   run(`$('#sheet').hidden = true; $('.sheet-box').scrollTop = 265; sheet('a')`); assert.equal(run(`$('.sheet-box').scrollTop`), 0);
   run(`$('.sheet-box').scrollTop = 265; sheet('b')`); assert.equal(run(`$('.sheet-box').scrollTop`), 265);
 });
+
+test('Räkna: 0 poäng visar orsak och källa', async () => {
+  const run = await app(), T = (m, l, un, q, x = {}) => run(`last('${m}','${l}',${JSON.stringify([[un, '', q, x]])}); ptsTxt(calc().items[0], calc())`);
+  const R = /0 poäng är rätt/;
+  for (const l of ['VALUE', 'FULL', 'SPECIAL']) for (const un of ['0012', '0014', '0323']) { const t = T('MIL', l, un, 800); assert.match(t, /800 × 0 = <b>0<.*1\.4S är transportkategori 4/); assert.match(t, /Källa: SäkI 13 kap 2 mom 71 \(tabell 2:9\), ADR-S 1\.1\.3\.6\.3, 1\.1\.3\.6\.4</); }
+  assert.match(T('CIV', 'VALUE', '0012', 5), /Källa: ADR-S 1\.1\.3\.6\.3, 1\.1\.3\.6\.4</);
+  assert.match(T('MIL', 'VALUE', '3268', 5), /UN 3268 är transportkategori 4.*SäkI/); assert.doesNotMatch(T('MIL', 'VALUE', '3548', 5), /SäkI/); assert.match(T('MIL', 'VALUE', '3548', 5), R);
+  // Kategori 0 får aldrig se ut som "0 poäng är rätt".
+  assert.match(T('CIV', 'VALUE', '1051', 5), /class="no">Transportkategori 0.*får inte köras som Undantag 1\.1\.3\.6/); assert.match(T('CIV', 'FULL', '1051', 5), /bara köras som ADR fullt ut/);
+  assert.match(T('MIL', 'VALUE', '2810', 5), /class="no">Transportkategori 0.*Källa: SäkI 13 kap 2 mom 71 \(tabell 2:9\)</); assert.doesNotMatch(T('CIV', 'VALUE', '2810', 5), /kategori 0/);
+  assert.match(T('MIL', 'SPECIAL', '1051', 5), /class="no">Transportkategori 0 räknas inte i poäng\. Se den röda texten överst/);
+  // Kategori 0 som inte står i tabellen i 1.1.3.6.3: källan är särbestämmelse 677 eller tabell A.
+  const S0 = (m, x) => run(`S.mode = '${m}'; S.level = 'VALUE'; S.items = [${x}]; ptsTxt(calc().items[0], calc())`).match(/Källa: ([^<]+)/)[1], A0 = "DB.rows.find(e => e.un === '2870' && !e.pg).id";
+  for (const m of ['CIV', 'MIL']) {
+    for (const un of ['3090', '3091', '3480', '3481', '3551', '3552']) assert.equal(S0(m, `{ id: DB.rows.find(e => e.un === '${un}').id, qty: 5, bat: 'farl' }`), 'ADR-S 3.3 (677)', un);
+    for (const x of ['qty: 5', "qty: 0, how: 'TOM'"]) assert.equal(S0(m, `{ id: ${A0}, ${x} }`), 'ADR-S 1.1.3.6.1, tabell A kolumn 15');
+    assert.match(S0(m, "{ id: DB.rows.find(e => e.un === '2870' && e.pg === 'I').id, qty: 5 }"), /ADR-S 1\.1\.3\.6\.3$/);
+  }
+  assert.match(T('CIV', 'VALUE', '1202', 5, { how: 'LQ' }), /1\.1\.3\.4\.2, 1\.1\.3\.6\.5/);
+  assert.match(T('CIV', 'VALUE', '1203', 0, { how: 'TOM' }), /kategori 4\. Värde 0.*1\.1\.3\.6\.1/); assert.match(T('CIV', 'VALUE', '1051', 0, { how: 'TOM' }), /kategori 0 gäller fortfarande/);
+  assert.match(T('CIV', 'VALUE', '1043', 5), /Transportkategori saknas/); assert.match(T('CIV', 'VALUE', '3316', 5), /Välj förpackningsgrupp/);
+  assert.match(T('CIV', 'VALUE', '0012', 0), /Mängd saknas/); assert.equal(T('CIV', 'VALUE', '1202', 5), 'Poäng: 5 × 1 = <b>5</b>');
+  // Hela tabell A: varje rad som ger 0 poäng har en orsak, och bara kategori 4 är "rätt".
+  for (const m of ['CIV', 'MIL']) assert.equal(run(`S.mode = '${m}'; S.level = 'VALUE'; DB.rows.filter(e => { S.items = [{ id: e.id, qty: 5, name: '', pcs: 0, kgpc: 0 }]; const r = calc(), i = r.items[0], t = ptsTxt(i, r); return (ptsOf(i) === 0 && !/Källa:|ADR-S 5\\.5/.test(t)) || /0 poäng är rätt/.test(t) !== (catOf(i.e) === 4); }).map(e => e.un).join()`), '', m);
+  run(`last('MIL','FULL',[['0012','',800]])`); assert.match(run('viewRakna()'), R);
+});

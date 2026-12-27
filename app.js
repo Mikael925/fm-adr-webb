@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.20.0';
+const VERSION = '0.21.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1148,6 +1148,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.21.0', d: '2026-12-27', ny: ['Räkna: när en vara ger 0 poäng står orsaken och källan under varan. Till exempel ger 1.4S inga poäng, oavsett mängd.'] },
   { v: '0.20.0', d: '2026-12-27', ny: ['Ny knapp på Start: "Mål, syfte och krav". Den säger kort vad appen är till för, och vad som krävs av dig.'], fix: ['En ruta börjar alltid överst. Förut kunde till exempel "Läckage" öppnas långt ned, så att det första rådet inte syntes.'] },
   { v: '0.19.0', d: '2026-12-27', ny: ['"Viktigt för lasten" är nu också en checklista med rutor, till exempel för lastsäkring. Ändrar du lasten ska du bocka den igen.'] },
   { v: '0.18.1', d: '2026-12-27', fix: ['Långa namn på ämnen, till exempel UN 0113, ryms nu på skärmen i telefonen.'] },
@@ -1286,6 +1287,25 @@ function warnCard(r) {
   const li = w => `<div>• ${esc(w.t)}</div>${src(w.s)}`, pair = w => /^(FÖRBJUDET|Inte på samma fordon): UN \d{4} \(.*\) och UN /.test(w.t), p = r.warn.filter(pair), many = p.length > 3;
   return `<div class="card"><b class="no">Varningar</b>${r.warn.filter(w => !many || !pair(w)).map(li).join('')}${many ? `<details class="sub"><summary class="no">${p.length} par får inte stå på samma fordon</summary>${p.map(li).join('')}</details>` : ''}</div>`;
 }
+// Raden om poäng under varan. Blir det 0 poäng står orsaken och källan, så att det inte ser ut som ett fel.
+// UN-nummer i kategori 0 och 4 som finns i ADR-S 1.1.3.6.3 men inte i SäkI 13 tabell 2:9.
+const EJ29 = ['3132', '3549', '3508', '3509', '3559', ...Array.from({ length: 12 }, (_, n) => String(3537 + n))];
+function ptsTxt(i, r) {
+  const e = i.e, c = catOf(e), tom = e.how === 'TOM', full = r.level === 'FULL', no = t => `<b class="no">${t}</b>`, k = (t, s) => `${t}${src(s)}`;
+  // Kategori 0 som inte står i 1.1.3.6.3: farliga skadade batterier (särbestämmelse 677) och UN 2870 i apparater (utan FG).
+  const kat = a => c === 0 && BAT[e.un] ? 'ADR-S 3.3 (677)' : c === 0 && e.un === '2870' && !e.pg ? 'ADR-S 1.1.3.6.1, tabell A kolumn 15' : S.mode !== 'MIL' || EJ29.includes(e.un) ? a : MIL0.includes(e.un) && c === 0 ? 'SäkI 13 kap 2 mom 71 (tabell 2:9)' : `SäkI 13 kap 2 mom 71 (tabell 2:9), ${a}`;
+  if (SPEC55[e.un]) return `Räknas inte i värdet. ADR-S ${SPEC55[e.un]} gäller.`;
+  if (spOf(e)) return k(`Räknas inte i värdet. Bara villkoren i ADR-S 3.3 (${spOf(e)}) gäller.`, 'ADR-S 1.1.3.4.1, 1.1.3.6.5');
+  if (free(e)) return e.how === 'LQ' ? k('Räknas inte i värdet. Bara ADR-S 3.4 gäller.', 'ADR-S 1.1.3.4.2, 1.1.3.6.5') : k('Räknas inte i värdet. Bara ADR-S 3.5 gäller.', 'ADR-S 1.1.3.4.3, 1.1.3.6.5');
+  if (notAdr(e)) return k('Omfattas inte av ADR. Räknas inte.', 'ADR-S tabell A');
+  if (forbidden(e)) return k(no('Transport förbjuden. Räknas inte.'), 'ADR-S tabell A');
+  if (c < 0) return e.un === '3316' ? k(no('Välj förpackningsgrupp. Den bestämmer poängen.'), 'ADR-S 3.3 (671)') : k(no('Transportkategori saknas i tabell A. Poäng går inte att räkna.'), 'ADR-S tabell A kolumn 15');
+  if (tom) return c === 0 ? k(no('Tömd, men transportkategori 0 gäller fortfarande.'), kat('ADR-S 1.1.3.6.1')) : k('Tömd förpackning: transportkategori 4. Värde 0.', kat('ADR-S 1.1.3.6.1'));
+  if (!(i.qty > 0)) return e.un === '3509' ? k('Mängden behövs inte för UN 3509. Värde 0.', 'ADR-S 1.1.3.6.3, 5.4.1.1.19') : no('Mängd saknas. Skriv mängden.');
+  if (c === 0) return k(full ? 'Transportkategori 0 räknas inte i poäng. Den får bara köras som ADR fullt ut.' : no('Transportkategori 0 räknas inte i poäng. ' + (r.level === 'SPECIAL' ? 'Se den röda texten överst.' : `Den får inte köras som ${r.name}, oavsett mängd.`)), kat('ADR-S 1.1.3.6.3'));
+  const p = `Poäng: ${fmt(i.qty)} × ${facOf(e)} = <b>${fmt(ptsOf(i))}</b>`;
+  return c === 4 ? k(`${p}<br>0 poäng är rätt: ${e.cl === '1.4S' ? '1.4S' : 'UN ' + esc(e.un)} är transportkategori 4 och ger inga poäng, oavsett mängd. Kraven i sammanfattningen gäller ändå.`, kat('ADR-S 1.1.3.6.3, 1.1.3.6.4')) : p;
+}
 function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
@@ -1306,7 +1326,7 @@ function viewRakna() {
     return `<div class="card item"><div class="row"><div class="grow"><b>${esc(i.name || nameOf(e))}</b><div class="muted">UN ${esc(e.un)} · ${esc(variant(e))} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} × ${facOf(e)}</div></div><button class="small" data-act="del" data-i="${idx}" aria-label="Ta bort">✕</button></div>
     ${pc ? `<div class="qty"><button data-act="pcs" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" step="any" aria-label="Antal stycken" data-act="setpcs" data-i="${idx}" value="${i.pcs > 0 ? dec(i.pcs) : ''}"><button data-act="pcs" data-i="${idx}" data-d="1">+</button><span class="muted">st × ${fmt(i.kgpc)} ${/[LG]/.test(stOf(i)) ? 'l' : 'kg'}</span></div>` : ''}
     ${e.how === 'TOM' ? '' : `<div class="qty"><button data-act="qty" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" step="any" placeholder="Skriv" aria-label="Mängd" data-act="setqty" data-i="${idx}" value="${i.qty > 0 ? dec(i.qty) : ''}"><button data-act="qty" data-i="${idx}" data-d="1">+</button><span class="muted" style="min-width:90px">${esc(unitFor(i))}</span></div>`}${e.st || e.c === '1' || e.how ? '' : `<div class="chips" style="margin:6px 0 0;align-items:center"><span class="${i.st ? 'muted' : 'no'}">Mängden är i</span>${[['S', 'kg'], ['L', 'liter']].map(([k, n]) => `<button class="${i.st === k ? 'on' : ''}" data-act="unit" data-i="${idx}" data-v="${k}">${n}</button>`).join('')}</div>`}${e.how ? '' : optChips(i)}${howChips(i)}
-    <div class="src">${SPEC55[e.un] ? `Räknas inte i värdet. ADR-S ${SPEC55[e.un]} gäller.` : spOf(e) ? `Räknas inte i värdet. Bara villkoren i ADR-S 3.3 (${spOf(e)}) gäller.` : free(e) ? `Räknas inte i värdet. Bara ADR-S ${e.how === 'LQ' ? '3.4' : '3.5'} gäller.` : e.how === 'TOM' ? (catOf(e) === 0 ? '<b class="no">Tömd, men transportkategori 0 gäller fortfarande.</b>' : 'Tömd förpackning: transportkategori 4. Värde 0.') : notAdr(e) ? 'Omfattas inte av ADR. Räknas inte.' : e.un === '3509' && !(i.qty > 0) ? 'Mängden behövs inte för UN 3509. Värde 0.' : i.qty > 0 ? `Poäng: ${fmt(i.qty)} × ${facOf(e)} = <b>${fmt(ptsOf(i))}</b>` : '<b class="no">Mängd saknas. Skriv mängden.</b>'}</div></div>`;
+    <div class="src">${ptsTxt(i, r)}</div></div>`;
   }).join('');
   h += `<h2>Lägg till artikel</h2><input type="search" id="addq" aria-label="Sök artikel" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
