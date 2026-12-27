@@ -1311,7 +1311,7 @@ const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h
 function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
-  let h = `<h1>Räkna<span class="sp"></span>${S.items.length ? `<button class="small tom" data-act="clear">${BIN}Töm lasten</button>` : ''}<button class="small" data-act="tpl">Mallar</button></h1>`;
+  let h = `<h1 class="wrap">Räkna<span class="sp"></span>${S.items.length ? `<button class="small tom" data-act="clear">${BIN}Töm lasten</button>` : ''}<button class="small" data-act="tpl">Mallar</button></h1>`;
   const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
   h += `<div class="ctl"><div class="seg sm"><button data-act="mode" data-v="MIL" class="${S.mode === 'MIL' ? 'on' : ''}">Militär</button><button data-act="mode" data-v="CIV" class="${S.mode === 'CIV' ? 'on' : ''}">Civil</button></div>
   <button class="dd" data-act="lvlsheet"><span class="muted">Nivå:</span> <b>${LV[r.level]}</b><span class="sp"></span>▾</button>
