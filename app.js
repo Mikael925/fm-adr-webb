@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.17.1';
+const VERSION = '0.17.2';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -559,11 +559,14 @@ function loadReq(items, level, veh, mil, exc, exr) {
   if (cv(34).length) P(`${unqOf(cv(34))}: kontrollera före transporten att trycket i kärlen inte har ökat av vätgas.`, 'ADR-S 7.5.11 CV34', 'L!');
   if (cv(35).length) P(`${unqOf(cv(35))}: är säckar enda förpackningen, lasta dem med mellanrum så att värme kan komma ut.`, 'ADR-S 7.5.11 CV35', 'L!');
   if (cv(37).length) P(`${unqOf(cv(37))}: godset ska ha svalnat till omgivningens temperatur före lastning, om det inte är kalcinerat. Märk lastdörrarna på täckt fordon och sluten container "VARNING TÄCKT/SLUTEN INNESLUTNING ÖPPNAS FÖRSIKTIGT" med minst 25 mm höga bokstäver.`, 'ADR-S 7.5.11 CV37', 'L!');
+  if (cv(37).length) P(`${unqOf(cv(37))} i täckt fordon eller sluten container: märk lastdörrarna "VARNING TÄCKT/SLUTEN INNESLUTNING ÖPPNAS FÖRSIKTIGT" (minst 25 mm höga bokstäver).`, 'ADR-S 7.5.11 CV37', 'U');
   if (cv(9).length) P(`${unqOf(cv(9))}: kasta inte kollina och utsätt dem inte för stötar. Stuva kärlen så att de inte kan välta eller falla.`, 'ADR-S 7.5.11 CV9', 'L!');
   if (cv(10).length) P(`${unqOf(cv(10))}, gasflaskor: lägg dem längs eller tvärs fordonet, men tvärs nära framväggen. Stabila flaskor får stå. Kila eller bind fast liggande flaskor. Korta flaskor med stor diameter (cirka 30 cm eller mer) får ligga längs överallt, med ventilskyddet mot mitten.`, 'ADR-S 7.5.11 CV10', 'L!');
   const MARK = '"VARNING INGEN VENTILATION ÖPPNAS FÖRSIKTIGT"', g36 = cv(36), gas = mil ? items.filter(i => i.e.c === '2' && !g36.includes(i) && labelsOf(i.e).some(l => ['2.1', '2.3'].includes(l))) : [];
   if (g36.length) P(`${unqOf(g36)}: välj helst ett öppet eller ventilerat fordon. Går det inte: hindra att gas kommer in i hytten, och märk lastdörrarna ${MARK} med minst 25 mm höga bokstäver.${g36.some(i => ['2211', '3314'].includes(i.e.un)) ? ' UN 2211 och 3314: märkningen behövs inte om fordonet är märkt enligt IMDG-koden 965.' : ''}`, m(52, 'ADR-S 7.5.11 CV36'), 'L!');
   if (gas.length) P(`${unqOf(gas)}: täckt fordon ska ha tillräcklig ventilation. Går det inte: märk lastdörrarna ${MARK}.`, 'SäkI 13 kap 2 mom 52', 'L!');
+  const dorr = [...g36, ...gas];
+  if (dorr.length) P(`${unqOf(dorr)} i täckt fordon utan tillräcklig ventilation: märk lastdörrarna ${MARK} (minst 25 mm höga bokstäver), och hindra att gas kommer in i hytten.${g36.some(i => ['2211', '3314'].includes(i.e.un)) ? ' UN 2211 och 3314: märkningen behövs inte om fordonet är märkt enligt IMDG-koden 965.' : ''}`, [g36.length && 'ADR-S 7.5.11 CV36', mil && 'SäkI 13 kap 2 mom 52'].filter(Boolean).join(', '), 'U');
   // 7.5.4 och SäkI mom 54 nämner också etikett 6.1 och 6.2 (UN 3373 har bara UN 3373-märket).
   const mat = items.filter(i => (i.e.cv || []).includes(28) || (i.e.un !== '3373' && labelsOf(i.e).some(l => ['6.1', '6.2'].includes(l))));
   if (mat.length) P(`${unqOf(mat)}: lasta inte på eller nära livsmedel, andra konsumtionsvaror eller djurfoder. Måste det ske: minst 0,8 m mellanrum, hel skiljevägg minst lika hög som kollina, annat gods utan CV28 emellan, eller helt täckta kollin.`, m(54, 'ADR-S 7.5.4, 7.5.11 CV28'), 'L!');
@@ -742,11 +745,13 @@ function spec55(items) {
     ['Kollin med torris: märk med "KOLDIOXID, FAST" eller "TORRIS" när torrisen är last. Kyler torrisen annat gods i kollit: märk med "KOLDIOXID, FAST, SOM KYLMEDEL". Kollit ska släppa ut gas, annars kan det sprängas.', 'ADR-S 5.5.3.3.2, 5.5.3.4.1', 'K!'],
     ['Oförpackad torris: minst 30 mm isolering mot fordonets metall. Ligger torrisen runt kollin: säkra kollina så att de ligger kvar när torrisen har försvunnit.', 'ADR-S 5.5.3.5.1, 5.5.3.5.2', 'L'],
     ['Är fordonet inte helt ventilerat före transporten: skriv "UN 1845, KOLDIOXID, FAST" i en handling som följer med. Kyler torrisen annat gods: "UN 1845, KOLDIOXID, FAST, SOM KYLMEDEL".', 'ADR-S 5.5.3.7.1', 'P'],
+    ['Torris (UN 1845): är fordonet inte väl ventilerat, sätt varningsmärke för kvävning (minst 150 × 250 mm) vid varje ingång.', 'ADR-S 5.5.3.6.1, 5.5.3.6.2', 'U'],
     ['Alla som hanterar eller kör torris ska ha utbildning för det.', 'ADR-S 5.5.3.2.4', 'F']);
   if (has('3359')) out.push(
     ['UN 3359 (gasbehandlad lastbärare): giftig gas kan finnas kvar. Gå inte in. Varningsmärke för gasbehandling (minst 400 × 300 mm) ska sitta vid varje ingång tills lastbäraren är vädrad och lossad.', 'ADR-S 5.5.2.3.1, 5.5.2.3.2', 'L!'],
     ['Lastbäraren ska kunna stängas så att så lite gas som möjligt kommer ut.', 'ADR-S 5.5.2.1.3', 'L'],
     ['Handling: "UN 3359, GASBEHANDLAD LASTBÄRARE, 9", datum och tid för gasbehandlingen, typ och mängd av medlet, och instruktion för att ta bort rester. Behövs inte om lastbäraren är helt vädrad och datumet står på varningsmärket.', 'ADR-S 5.5.2.4.1, 5.5.2.4.3, 5.5.2.4.4', 'P'],
+    ['UN 3359: varningsmärke för gasbehandling (minst 400 × 300 mm) vid varje ingång.', 'ADR-S 5.5.2.3.1, 5.5.2.3.2', 'U'],
     ['Alla som hanterar lastbäraren ska ha utbildning för det.', 'ADR-S 5.5.2.2', 'F']);
   return out;
 }
@@ -984,7 +989,7 @@ function markBase(r) {
   m.front = m.rear = [];
   if (tankV) {
     const low = [...subst].sort((a, b) => fuelRank(a) - fuelRank(b))[0];
-    if (subst.length === 1) { m.front = m.rear = [low.hn, low.un]; T(`Ett ämne: orange skylt fram och bak med ${low.hn} / ${low.un}. Då behövs inga skyltar på tankens sidor. Gäller bara om inget annat gods finns på transportenheten.`, sk('ADR-S 5.3.2.1.6', v === 'tankc' ? '119' : '')); }
+    if (subst.length === 1) { m.only = true; m.front = m.rear = [low.hn, low.un]; T(`Ett ämne: orange skylt fram och bak med ${low.hn} / ${low.un}. Då behövs inga skyltar på tankens sidor. Gäller bara om inget annat gods finns på transportenheten.`, sk('ADR-S 5.3.2.1.6', v === 'tankc' ? '119' : '')); }
     else if (subst.length && subst.every(e => FUEL.includes(e.un))) {
       m.front = m.rear = [low.hn, low.un];
       T(`Flera drivmedel: orange skylt fram och bak för ämnet med lägst flampunkt räcker. Förslag: ${low.hn} / ${low.un}. Kontrollera flampunkten i säkerhetsdatabladen.${subst.some(e => e.un === '3475') ? ' UN 3475 ska alltid visas om det finns i lasten.' : ''}`, sk('ADR-S 5.3.2.1.3', v === 'tankc' ? '119' : '118'));
@@ -992,12 +997,12 @@ function markBase(r) {
       T(`Du kan också välja: skylt utan siffror fram och bak, och sifferskylt på båda sidor av varje tankfack (${subst.map(e => e.hn + ' / ' + e.un).join(', ')}).`, 'ADR-S 5.3.2.1.1, 5.3.2.1.2');
     } else if (subst.length) { m.side = subst.map(e => [e.hn, e.un]); T(`Orange skylt utan siffror fram och bak. Sifferskylt på båda sidor av varje tank eller tankfack: ${m.side.map(x => x.join(' / ')).join(', ')}.`, sk('ADR-S 5.3.2.1.1, 5.3.2.1.2', v === 'tankc' ? '119' : '')); }
   } else if (subst.length === 1 && subst[0].hn && isR7(subst[0]) && r.items.every(i => i.kl === 'ja')) {
-    const e = subst[0]; m.front = m.rear = [e.hn, e.un];
+    const e = subst[0]; m.only = true; m.front = m.rear = [e.hn, e.un];
     T(`Klass 7 som komplett last med ett UN-nummer: orange skylt fram och bak med ${e.hn} / ${e.un}. Finns det också gods som inte är farligt på transportenheten: skylt utan siffror fram och bak, och skylt med ${e.hn} / ${e.un} på båda sidor av ${cont ? 'containern' : 'fordonet'}.`, sk('ADR-S 5.3.2.1.1, 5.3.2.1.4, 5.3.2.1.6', '43'));
   } else T(`Orange skylt utan siffror fram och bak på ${v === 'trailer' ? 'ekipaget: fram på bilen, bak på släpet' : 'fordonet'}.`, sk('ADR-S 5.3.2.1.1', V.kind === 'ibc' ? '43, 120' : '43'));
   if (V.kind === 'ibc') {
     m.ibc = [...new Map(r.items.filter(i => inTank(i.e, 'fobu')).map(i => [i.e.un, i])).values()].map(i => ({ un: i.e.un, l: [...labelsOf(i.e), ...(isEnv(i) ? ['M'] : [])] }));
-    m.ibc.forEach(b => T(`Varje IBC med UN ${b.un}: "UN ${b.un}" och etikett ${b.l.filter(l => l !== 'M').join(', ')} (minst 10 × 10 cm)${b.l.includes('M') ? ' och miljömärket' : ''} på två motstående sidor. Inga storetiketter för detta på fordonet.`, sk('ADR-S 5.2.1.4, 5.2.2.1.7', '26, 123' + (b.l.includes('M') ? ', 124' : ''))));
+    m.ibc.forEach(b => T(`Varje IBC med UN ${b.un}: "UN ${b.un}" och etikett ${b.l.filter(l => l !== 'M').join(', ')} (minst 10 × 10 cm)${b.l.includes('M') ? ' och miljömärket' : ''} på två motstående sidor. Inga storetiketter för detta på fordonet.`, sk('ADR-S 5.2.1.4, 5.2.2.1.7' + (b.l.includes('M') ? ', 5.2.1.8.1, 5.2.1.8.2' : ''), '26, 123' + (b.l.includes('M') ? ', 124' : ''))));
     const rest = r.items.filter(i => !inTank(i.e, 'fobu'));
     if (rest.length) T(`${unqOf(rest)} får inte vara i FoBu. Appen räknar det som kollin på samma fordon.`, 'ADR-S tabell A kolumn 8, 4.1.4.2' + (mil ? ', SäkI 13 sid 126' : ''));
   }
@@ -1142,6 +1147,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.17.2', d: '2026-12-27', fix: ['Checklistan för fordonet har fler rader: skyltar utanpå fordonet när containerns inte syns, varningstext på lastdörrar för gas, märke för torris och gasbehandling, och skyltar på släp som kopplas loss eller ställs upp.', 'Ändrar du mängden ska du kontrollera fordonet före lastning igen.', 'Gamla bockar försvinner efter 12 timmar också när sidan är öppen.', 'Skylt med siffror fram och bak: listan säger när det inte räcker.'] },
   { v: '0.17.1', d: '2026-12-27', fix: ['Checklistan för fordonet: knappen "Återställ" är mindre och ligger ovanför listan. Appen frågar "Är du säker?" innan bockarna tas bort.'] },
   { v: '0.17.0', d: '2026-12-27', ny: ['"Åtgärder på fordonet" är en checklista. Bocka varje åtgärd när den är klar. Rubriken pulserar rött tills allt är klart, sedan grönt.', 'Ändrar du lasten så att något nytt ska göras på fordonet, blir rubriken röd igen. Det nya är inte bockat.', 'Bockarna tas bort efter 12 timmar, eller när du trycker på "Börja om".', 'Ny rad i listan: siffror på orange skyltar, miljömärke, märke för förhöjd temperatur och märkning av IBC-behållare på fordonet, när lasten kräver dem.'] },
   { v: '0.16.2', d: '2026-12-27', fix: ['"Viktigt för lasten" är nu också en rullgardin. Alla rullgardiner är stängda från början. Knappen "Öppna alla" är borttagen.'] },
@@ -1324,13 +1330,18 @@ function addResults() {
 // q.k = det som en bock också beror på, utöver texten. Ändras det, ska raden kontrolleras igen.
 function signReq(r) {
   const m = marking(r), p = [], x = l => l.map(a => a.join(' / ')).join(', ');
-  if (m.front && m.front.length) p.push(`orange skylt fram och bak med ${x([m.front])}`);
+  if (m.front && m.front.length) p.push(`orange skylt fram och bak med ${x([m.front])}${m.only ? ' (räcker bara om inget annat gods finns på transportenheten, inte heller gods som inte är farligt)' : ''}`);
   if (m.side.length) p.push(`sifferskylt på båda sidor av varje tank eller tankfack (${x(m.side)})`);
   if (m.plc.includes('M')) p.push('miljömärke på samma platser som storetiketterna');
   if (m.plc.includes('H')) p.push('märke för förhöjd temperatur'); else if (m.hot1 && m.hot1.length) p.push(`märke för förhöjd temperatur om UN ${[...new Set(m.hot1)].join(', ')} är minst 100 °C`);
   m.ibc.forEach(b => p.push(`varje IBC med UN ${b.un}: "UN ${b.un}" och etikett ${b.l.filter(l => l !== 'M').join(', ')}${b.l.includes('M') ? ' och miljömärke' : ''} på två motstående sidor`));
-  if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning" längre upp.`, s: 'ADR-S ' + [m.ibc.length && '5.2.1.4, 5.2.2.1.7', ((m.front && m.front.length) || m.side.length) && '5.3.2.1', (m.plc.includes('H') || (m.hot1 && m.hot1.length)) && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
-  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = [...new Set(r.items.map(i => i.e.id + (i.e.how || '')))].sort().join();
+  if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning" längre upp.`, s: 'ADR-S ' + [m.ibc.length && '5.2.1.4, 5.2.2.1.7', m.ibc.some(b => b.l.includes('M')) && '5.2.1.8.1, 5.2.1.8.2', ((m.front && m.front.length) || m.side.length) && '5.3.2.1', (m.plc.includes('H') || (m.hot1 && m.hot1.length)) && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
+  const V = vehOf(S.veh), mil = S.mode === 'MIL', U = (t, a, k) => r.req.push({ t, s: a + (mil && k ? `, SäkI 13 kap 2 mom ${k}` : ''), g: 'U' });
+  if (m.full && V.cont && m.plc.some(l => l !== 'M' && l !== 'H')) { const e = m.plc.includes('M'); U(`Syns containerns storetiketter${e ? ' och miljömärken' : ''} inte utanför fordonet: sätt samma på fordonets båda långsidor och bak.`, 'ADR-S 5.3.1.3' + (e ? ', 5.3.6.1' : ''), '46, 47'); }
+  if (V.v === 'tankc' && m.side.length) U('Syns sifferskyltarna på tankcontainerns sidor inte utanför fordonet: sätt samma orange skyltar på fordonets långsidor. Behövs inte om tanken är högst 3000 liter.', 'ADR-S 5.3.2.1.5');
+  if (m.full && V.v === 'trailer') U(`Kopplas släpet loss under transporten: släpet ska ha orange skylt bak.${mil ? ' Uppställt släp med farligt gods i Sverige: skylt även fram.' : ''}`, 'ADR-S 5.3.2.1.1', '43, 49');
+  if (m.full && (V.v === 'trailer' || V.v === 'hook')) U(`Ställer ni upp ${V.v === 'hook' ? 'växelflaket' : 'släpet'} med farligt gods i Sverige: låt orange skyltar, storetiketter och märken som krävs sitta kvar.`, 'ADR-S bilaga S 10.2', '49');
+  const sign = JSON.stringify([m.front, m.side, m.parts, m.ibc, m.hot1]), load = [...new Set(r.items.map(i => [i.e.id, i.e.how || '', i.qty].join(' ')))].sort().join();
   r.req.forEach(q => { if (q.g === 'U') q.k = /orange skylt|storetikett|^Skyltar och märken/i.test(q.t) ? sign : /^Före lastning/.test(q.t) ? load : ''; });
 }
 // Bockarna: { nyckel: tid }. Nyckeln har fordonet och hela texten, så att en ändrad åtgärd inte är bockad.
@@ -1351,7 +1362,7 @@ function reqList(r) {
   const G = reqGroups(r.req), row = q => `<div class="card row"><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></div>`;
   const st = chkState(r), chk = x => x.k === 'U' && r.items.length > 0;
   const box = q => `<label class="card row"><input type="checkbox" data-act="chk" data-k="${esc(chkKey(q))}"${st.c[chkKey(q)] ? ' checked' : ''}><b style="min-width:26px">${q.n}</b><div class="grow">${esc(q.t)}${src(q.s)}</div></label>`;
-  const uBody = x => `<p class="muted">Bocka när åtgärden är klar. Gäller den senare, till exempel parkering: bocka när du vet vad du ska göra. Bockarna tas bort efter ${CHK_H} timmar.</p>${r.over ? '<p class="no">Lasten har ett fel eller saknar mängd. Listan blir inte grön förrän det är rättat.</p>' : ''}${x.rows.map(box).join('')}${lokal('Bockarna sparas', 'dem')}`;
+  const uBody = x => `<p class="muted">Bocka när åtgärden är klar. Gäller den senare (till exempel parkering), eller inte ditt fordon: bocka när du har läst den. Ny transport eller nytt fordon? Tryck på Återställ. Bockarna tas bort efter ${CHK_H} timmar.</p>${r.over ? '<p class="no">Lasten har ett fel eller saknar mängd. Listan blir inte grön förrän det är rättat.</p>' : ''}${x.rows.map(box).join('')}${lokal('Bockarna sparas', 'dem')}`;
   return `<h2>Krav och åtgärder</h2><p class="muted">Tryck på en rubrik för att öppna den. Läs alla innan ni kör.</p>`
     + G.map(x => (chk(x) ? '<div class="chkreset"><button class="small" data-act="chkask">↺ Återställ</button></div>' : '') + (x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req${chk(x) ? ` chklist ${st.done ? 'done' : 'todo'}` : ''}" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${chk(x) ? st.txt : x.rows.length + ' st'}</span></summary><div>${chk(x) ? uBody(x) : x.rows.map(row).join('')}</div></details>`)).join('');
 }
@@ -1984,7 +1995,10 @@ function render() {
 }
 
 // Appen öppnas igen efter en stund: gamla bockar ska inte visa grönt.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && DB && S.tab === 2 && $('#sheet').hidden) render(); });
+// Också när sidan är öppen: rita om när en bock som syns har blivit för gammal.
+function chkOld() { const c = chkGet(); if (DB && S.tab === 2 && $('#sheet').hidden && [...document.querySelectorAll('.chklist input:checked')].some(x => !c[x.dataset.k])) render(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) chkOld(); });
+window.setInterval?.(chkOld, 30000);
 // Raderat i en annan flik: ladda om, så att den här fliken inte sparar de gamla uppgifterna igen.
 window.addEventListener?.('storage', e => { if (e.key?.startsWith('fmadr.') && e.newValue === null) location.reload(); });
 

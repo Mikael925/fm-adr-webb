@@ -977,8 +977,8 @@ test('Checklista för fordonet: rött tills allt är bockat, rött igen när nå
   run(`last('CIV','VALUE',[['1202','',200]]); save()`); const [d0, n0, all] = J('st()'); assert.deepEqual([d0, n0], [false, 0]); assert.equal(run('reqList(calc())').match(/type="checkbox"/g).length, all);
   run(`{ const k = chkRows(calc()).map(chkKey); store.set('chk', Object.fromEntries(k.slice(1).map(x => [x, Date.now()]))); }`); assert.deepEqual(J('st()'), [false, all - 1, all]);
   run('tick()'); assert.deepEqual(J('st()'), [true, all, all]); assert.match(run('reqList(calc())'), /chklist done"[^]*✓ Alla \d+ klara/);
-  // Bara mer av samma: fortfarande grönt. Nytt ämne: kontrollen före lastning ska göras igen.
-  run('S.items[0].qty = 300; save()'); assert.equal(J('st()')[0], true);
+  // Ny mängd eller nytt ämne: bara kontrollen före lastning (överlast) ska göras igen.
+  run('S.items[0].qty = 300; save()'); assert.equal(J('st()')[0], false); assert.equal(J('left()').length, 1); assert.match(J('left()')[0], /^Före lastning.*överlastat/); run('tick()');
   add('1263', 'III'); assert.equal(J('st()')[0], false); assert.equal(J('left()').length, 1); assert.match(J('left()')[0], /^Före lastning/);
   // Högre krav ger nya åtgärder. Tillbaka igen: det som försvann är inte längre bockat.
   run('tick()'); run(`S.level = 'FULL'; save()`); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); run('tick()'); assert.equal(J('st()')[0], true);
@@ -988,7 +988,7 @@ test('Checklista för fordonet: rött tills allt är bockat, rött igen när nå
   // Annat fordon: allt ska göras igen.
   run(`last('CIV','FULL',[['1202','',200]]); save(); tick(); S.veh = 'trailer'; save()`); assert.equal(J('st()')[1], 0);
   // Tank: siffrorna på skylten är en egen åtgärd. Byte av ämne gör den röd.
-  run(`last('CIV','FULL',[['1203','',5000]]); S.veh = 'tank'; save(); tick()`); assert.equal(J('st()')[0], true); assert.match(run(`calc().req.map(q => q.t).join('\\n')`), /^Skyltar och märken för den här lasten: orange skylt fram och bak med 33 \/ 1203; miljömärke/m);
+  run(`last('CIV','FULL',[['1203','',5000]]); S.veh = 'tank'; save(); tick()`); assert.equal(J('st()')[0], true); assert.match(run(`calc().req.map(q => q.t).join('\\n')`), /^Skyltar och märken för den här lasten: orange skylt fram och bak med 33 \/ 1203 \(räcker bara om [^)]*\); miljömärke/m);
   run(`S.items[0].id = DB.rows.find(e => e.un === '1202').id; save()`); assert.ok(J('left()').some(t => /med 30 \/ 1202/.test(t))); assert.ok(J('left()').some(t => /^Orange skylt fram/.test(t))); assert.ok(J('left()').some(t => /^Ta bort eller täck/.test(t)));
   // FoBu: miljömärket på behållaren hör också till fordonet. Smält ämne i tank: märke för temperatur.
   run(`last('CIV','FULL',[['1149','',500]]); S.veh = 'fobu'; save(); tick(); S.items[0].env = true; save()`); assert.equal(J('st()')[0], false); assert.ok(J('left()').some(t => /varje IBC med UN 1149: .* och miljömärke på två/.test(t)));
@@ -1013,4 +1013,18 @@ test('Checklista: varje ämne, nivå och fordon har en egen ruta för varje åtg
       if (mk.txt.some(x => /förhöjd temperatur/.test(x[0])) && !/förhöjd temperatur/.test(t)) bad.push(['smält', e.un, S.veh]); for (const b of mk.ibc) if (!t.includes('varje IBC med UN ' + b.un + ': ')) bad.push(['ibc', e.un, S.veh]); }
     return JSON.stringify(bad.slice(0, 9)); })()`));
   assert.deepEqual(bad, []);
+});
+
+test('Checklista: märken som sitter på fordonet har egna rutor', async () => {
+  const run = await app(), U = (rows, l, v, m = 'CIV') => JSON.parse(run(`last('${m}','${l}',${JSON.stringify(rows)}); S.veh = '${v}'; JSON.stringify(chkRows(calc()).map(q => q.t + ' | ' + q.s))`)).join('\n');
+  const mix = [['1203', '', 500], ['1830', '', 500]], D = [['1202', '', 200]];
+  for (const [t, a] of [
+    [U(mix, 'FULL', 'tankc'), [/Syns containerns storetiketter och miljömärken inte.*5\.3\.1\.3, 5\.3\.6\.1/, /Syns sifferskyltarna.*3000 liter.*5\.3\.2\.1\.5/]],
+    [U(D, 'FULL', 'hook'), [/Syns containerns storetiketter/, /växelflaket.*sitta kvar.*bilaga S 10\.2/]],
+    [U(D, 'FULL', 'trailer'), [/Kopplas släpet loss.*orange skylt bak\. \|/, /Ställer ni upp släpet/]], [U(D, 'FULL', 'trailer', 'MIL'), [/skylt även fram.*mom 43, 49/]],
+    [U([['1965', '', 50]], 'FULL', 'truck'), [/UN 1965 i täckt fordon.*INGEN VENTILATION.*hytten.*CV36/]], [U([['1965', '', 50]], 'VALUE', 'truck', 'MIL'), [/INGEN VENTILATION.*mom 52/]], [U([['3170', 'II', 50]], 'FULL', 'truck'), [/INNESLUTNING ÖPPNAS.*CV37/]],
+    [U([['1845', '', 50]], 'VALUE', 'truck'), [/varningsmärke för kvävning/]], [U([['1845', '', 50], ['1203', '', 50]], 'FULL', 'truck'), [/varningsmärke för kvävning/]], [U([['3359', '', 1]], 'VALUE', 'truck'), [/varningsmärke för gasbehandling/]],
+    [U([['1203', '', 5000]], 'FULL', 'tank'), [/33 \/ 1203 \(räcker bara om inget annat gods/]], [U([['1203', '', 500]], 'FULL', 'fobu'), [/miljömärke på två.*5\.2\.1\.8\.1, 5\.2\.1\.8\.2/]],
+  ]) for (const x of a) assert.match(t, x);
+  assert.doesNotMatch(U([['1203', '', 500], ['1202', '', 500]], 'FULL', 'tank'), /räcker bara/); assert.doesNotMatch(U(D, 'VALUE', 'trailer'), /Kopplas|Ställer/); assert.doesNotMatch(U(D, 'FULL', 'truck'), /lastdörrarna|Syns|Kopplas/);
 });
