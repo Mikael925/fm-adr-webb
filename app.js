@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.22.0';
+const VERSION = '0.22.1';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -63,7 +63,15 @@ function searchAdr(q, limit = 30) {
   if (/^\d+$/.test(d)) return DB.rows.filter(e => e.un.startsWith(d) || e.un.includes(d)).slice(0, limit);
   const al = new Set(Object.entries(DB.aliases).filter(([k]) => k.includes(q) || q.includes(k)).flatMap(([, v]) => v));
   const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.sv.toLowerCase().includes(q));
-  return hits.sort((a, b) => (al.has(a.un) || DB.names[a.un] ? 0 : 1) - (al.has(b.un) || DB.names[b.un] ? 0 : 1)).slice(0, limit);
+  // Ordning: ämnet som heter så (eller handelsnamnet) först. "gasol" ska ge gasol, inte diesel (GASOLJA). Samma träffar som förut, bara annan ordning.
+  const exakt = new Set(DB.aliases[q] || []), start = new Set(Object.entries(DB.aliases).filter(([k]) => q.startsWith(k)).flatMap(([, v]) => v));
+  const rank = e => {
+    const n = [DB.names[e.un] || '', e.sv].map(x => x.toLowerCase());
+    if (exakt.has(e.un)) return -1;
+    if (n.some(x => x.startsWith(q) && !/[a-zåäöé0-9]/.test(x[q.length] || ''))) return 0;
+    return start.has(e.un) || n.some(x => x.startsWith(q)) ? 1 : al.has(e.un) || DB.names[e.un] ? 2 : 3;
+  };
+  return hits.map(e => [rank(e), e]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, limit);
 }
 // Ett helt UN-nummer: ämnet i tabell A visas före egna artiklar.
 const isUn = q => { const m = q.trim().toLowerCase().match(/^(?:un\s*)?(\d{4})$/); return !!m && DB.rows.some(e => e.un === m[1]); };
@@ -1148,6 +1156,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.22.1', d: '2026-12-29', fix: ['Sök: ämnet som heter som ditt sökord visas först. Förut gav "gasol" diesel överst, och "klor" gav saltsyra.', 'Små knappar är större, så att du kan trycka med handskar. Till exempel kg eller liter, frågan om batteriet är skadat, och valen i godsdeklarationen.', 'Korta meddelanden längst ned visas längre.', 'Stor text i telefonen: knapparna längst ned och rubrikerna ryms på skärmen.'] },
   { v: '0.22.0', d: '2026-12-27', ny: ['Räkna: "Töm lasten" är nu en röd knapp med soptunna, överst på sidan. Appen frågar "Är du säker?" innan lasten tas bort.'] },
   { v: '0.21.0', d: '2026-12-27', ny: ['Räkna: när en vara ger 0 poäng står orsaken och källan under varan. Till exempel ger 1.4S inga poäng, oavsett mängd.'] },
   { v: '0.20.0', d: '2026-12-27', ny: ['Ny knapp på Start: "Mål, syfte och krav". Den säger kort vad appen är till för, och vad som krävs av dig.'], fix: ['En ruta börjar alltid överst. Förut kunde till exempel "Läckage" öppnas långt ned, så att det första rådet inte syntes.'] },
@@ -1410,7 +1419,7 @@ function reqList(r) {
 function viewSummary() {
   const r = calc();
   let h = `<h1>Sammanfattning<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
-  h += `<div class="card"><div class="row"><div class="grow">${r.items.length} artiklar · ${esc(r.name)}<br><span class="muted">Regler: ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'}</span></div><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b><button class="info-btn" data-act="explain">i</button></div></div>`;
+  h += `<div class="card"><div class="row"><div class="grow">${r.items.length} artiklar · ${esc(r.name)}<br><span class="muted">Regler: ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'}</span></div><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b><button class="info-btn" data-act="explain" aria-label="Förklara lasten">i</button></div></div>`;
   h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>📄 Godsdeklaration (svenska / English) – PDF</button>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last än. Gå till Räkna och lägg till artiklar, eller ladda en mall.</div>`;
   const mk = marking(r);
@@ -1862,7 +1871,7 @@ function closeSheet() { $('#sheet').hidden = true; chkOld(); } // godsdeklaratio
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   sheet(`<h2>Mallar</h2>${lokal('Mallarna sparas', 'dem')}<div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
-  <h2>Sparade (A–Ö)</h2><div class="muted">Tryck på namnet: byt last. Tryck +: lägg till i lasten.</div>${list.map(t => `<div class="row"><button class="hit grow" data-act="tplload" data-n="${esc(t.name)}"><b>${esc(t.name)}</b><br><span class="muted">${t.items.length} artiklar</span></button><button class="small" data-act="tpladd" data-n="${esc(t.name)}" aria-label="Lägg till i lasten">+</button><button class="small" data-act="tpldel" data-n="${esc(t.name)}">✕</button></div>`).join('') || '<div class="muted">Inga mallar.</div>'}`);
+  <h2>Sparade (A–Ö)</h2><div class="muted">Tryck på namnet: byt last. Tryck +: lägg till i lasten.</div>${list.map(t => `<div class="row"><button class="hit grow" data-act="tplload" data-n="${esc(t.name)}"><b>${esc(t.name)}</b><br><span class="muted">${t.items.length} artiklar</span></button><button class="small" data-act="tpladd" data-n="${esc(t.name)}" aria-label="Lägg till i lasten">+</button><button class="small" data-act="tpldel" data-n="${esc(t.name)}" aria-label="Ta bort mallen">✕</button></div>`).join('') || '<div class="muted">Inga mallar.</div>'}`);
 }
 function explainSheet() {
   const r = calc();
@@ -1889,7 +1898,7 @@ function pickSheet(i, o, m) {
   sheet(`<h2>Välj rätt rad</h2><div class="card">${m.mismatch ? `<b class="no">Klassen stämmer inte.</b><div>Listan anger ${esc(o.cl || '–')} för UN ${esc(o.un)}. Den klassen finns inte för detta UN-nummer i tabell A.</div>` : `<b>Flera rader passar UN ${esc(o.un)} ${esc(o.cl)}.</b>`}<div>Se märkningen på kollit. Välj sedan raden.</div></div>`
     + m.rows.map(e => `<button class="hit" data-act="pick" data-i="${i}" data-id="${esc(e.id)}"><b>UN ${esc(e.un)} · ${esc(variant(e))}</b><br><span class="muted">${esc(e.sv)} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} · Etikett ${esc(e.lab || '–')}</span></button>`).join(''));
 }
-function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; d.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#3a3a3a;color:#fff;padding:10px 16px;border-radius:12px;z-index:10'; document.body.appendChild(d); setTimeout(() => d.remove(), 1600); }
+function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute?.('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act],[data-tab]');
@@ -2028,9 +2037,9 @@ async function importCsv(file) {
 const TABN = ['Start', 'Räkna', 'Sammanfattning'];
 const TABI = ['<path d="M3 11l9-8 9 8M5 9v12h5v-6h4v6h5V9"/>', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>', '<rect x="2" y="7" width="13" height="10"/><path d="M15 10h4l3 3v4h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'];
 function navBar() {
-  const t = S.tab, hasLoad = S.items.length > 0;
+  const t = S.tab, hasLoad = S.items.length > 0, TABN = ['Start', 'Räkna', 'Samman&shy;fattning'];
   const back = t > 0 ? `<button data-tab="${t - 1}">‹ Bakåt<small>${TABN[t - 1]}</small></button>` : '<button disabled>‹ Bakåt<small>&nbsp;</small></button>';
-  const next = t < 2 ? `<button data-tab="${t + 1}">Nästa ›<small>${TABN[t + 1]}</small></button>` : `<button data-act="dg" ${hasLoad ? '' : 'disabled'}>Nästa ›<small>Godsdeklaration</small></button>`;
+  const next = t < 2 ? `<button data-tab="${t + 1}">Nästa ›<small>${TABN[t + 1]}</small></button>` : `<button data-act="dg" ${hasLoad ? '' : 'disabled'}>Nästa ›<small>Gods&shy;deklaration</small></button>`;
   return back + `<button class="menu" data-act="menu" aria-label="Meny"><svg viewBox="0 0 24 24">${TABI[t]}</svg><small>${TABN[t]}</small></button>` + next;
 }
 function menuSheet() {
