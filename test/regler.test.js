@@ -617,7 +617,7 @@ test('Bulk, UN-nummer först i sök', async () => {
   assert.equal(run(`isUn('0081') && isUn(' UN 1202 ') && !isUn('9999') && !isUn('008') && !isUn('M1234')`), true);
   const fel = run(`[...new Set(DB.rows.map(e => e.un))].filter(un => { S.addQ = un; const m = addResults().match(/UN (\\d{4})/); return !m || m[1] !== un || searchAdr(un, 15).some(e => e.un !== un); })`);
   assert.equal(fel.length, 0);
-  assert.equal(run(`S.addQ = '0081'; const h1 = addResults(), a1 = adrHit(DB.rows.find(e => e.un === '0081'), 'add'); h1.startsWith(a1)`), true);
+  assert.equal(run(`S.addQ = '0081'; const h1 = addResults(), a1 = adrHit(DB.rows.find(e => e.un === '0081'), 'add'); h1.replace('hit grow', 'hit').startsWith('<div class="row">' + a1)`), true);
   assert.equal(run(`S.q = '0081'; const h2 = viewSearch(); h2.indexOf('<h2>Tabell A') < h2.indexOf('<h2>Egen lista')`), true);
 });
 test('Klass 7 i tank: dosrat och avstånd (CV33 (1.1), (3.3 b), 1.7.6)', async () => {
@@ -1140,4 +1140,18 @@ test('Ångra: borttagen vara kommer tillbaka på samma plats, med mängd och boc
   run('undoDel()'); assert.equal(run('S.items.length'), 3); // bara en gång
   run('delItem(1); S.items[0].qty = 300; save(); undoDel()'); assert.notEqual(run(`chkState(calc(), 'K').txt`), klar); assert.equal(run('S.items.length'), 3);
   run('delItem(0); noUndo(); undoDel()'); assert.equal(run('S.items.length'), 2);
+});
+test('Favoriter och senast använda: ordning, borttagen egen lista och saknat UN-nummer', async () => {
+  const run = await app(), id = un => run(`DB.rows.find(e => e.un === '${un}').id`);
+  assert.equal(run('addResults()'), '');
+  ['1202', '1203', '1202'].forEach(u => run(`recent('a|${id(u)}')`));
+  assert.match(run('addResults()'), /Senast använda[^]*UN 1202[^]*UN 1203/); assert.equal(run('addResults()').match(/data-act="add"/g).length, 2);
+  run(`store.set('fav', ['a|${id('1203')}', 'a|finns-inte'])`);
+  assert.match(run('addResults()'), /Favoriter[^]*UN 1203[^]*Senast använda[^]*UN 1202/); assert.equal(run('addResults()').match(/data-act="add"/g).length, 2);
+  run(`store.set('own', [{ fbet: 'M1', fben: 'Egen "sak"', un: '1203', cl: '3', kg: 5 }]); store.set('fav', [ownKey(own()[0])])`);
+  assert.match(run('addResults()'), /data-act="addown" data-i="0"/);
+  run(`store.set('own', [{ fbet: 'M1', fben: 'Egen "sak"', un: '1203', cl: '3', kg: 6 }])`); // ny vikt: den gamla visas inte
+  assert.doesNotMatch(run('addResults()'), /Egen/);
+  for (let i = 0; i < 30; i++) run(`recent('a|' + DB.rows[${i}].id)`);
+  assert.equal(run(`store.get('sen').length`), 20);
 });
