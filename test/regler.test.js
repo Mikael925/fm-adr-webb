@@ -1114,3 +1114,9 @@ test('Räkna: "Töm lasten" ligger överst och frågar först', async () => {
   const ask = src.match(/case 'clear': (.*)/)[1]; assert.match(ask, /^sheet\(.*Är du säker\?.*data-act="close">Nej.*data-act="clearyes">Ja/); assert.doesNotMatch(ask, /S\.items = /);
   assert.match(src, /case 'clearyes': S\.items = \[\]; S\.tpl = null; closeSheet\(\); save\(\); render\(\);/);
 });
+test('Sök: ämnet med det namnet kommer först, och inga träffar försvinner', async () => {
+  const run = await app(), forst = q => run(`searchAdr('${q}')[0].un`);
+  for (const [q, un] of [['gasol', '1965'], ['klor', '1017'], ['propan', '1978'], ['butan', '1011'], ['svavelsyra', '1830'], ['bensin', '1203'], ['diesel', '1202'], ['fotogen', '1223'], ['aceton', '1090'], ['etanol', '1170'], ['syre', '1072'], ['ammunition', '0012'], ['litiumbatteri', '3090'], ['trotyl', '0209']]) assert.equal(forst(q), un, q);
+  assert.ok(run(`['0014', '0328', '0338'].every(u => searchAdr('ammunition', 15).some(e => e.un === u))`));
+  assert.equal(run(`searchAdr('gasol', 9999).some(e => e.un === '1202')`), true);
+});

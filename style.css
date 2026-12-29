@@ -83,3 +83,11 @@ td,th,.card.item .qty .muted{overflow-wrap:normal}@media(max-width:345px){.card.
 /* Töm lasten: röd, överst i Räkna */
 .tom{background:#991b1b;border-color:#ef4444;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.tom svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2}
 h1.wrap{flex-wrap:wrap}@media(max-width:345px){h1.wrap .small{padding:0 8px;font-size:14px}}
+/* Val med flera svar (kg/liter, batteri, godsdeklaration): lika stora som andra knappar */
+.chips button{min-height:48px;min-width:48px;font-size:14px;border-radius:12px;padding:4px 14px;border-color:var(--bb);color:var(--t)}.seg button{min-height:48px}
+.seg.wrap button{padding:6px 8px}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:90vw;background:#3a3a3a;color:#fff;border:1px solid #5a5a5a;padding:12px 16px;border-radius:12px;z-index:10;pointer-events:none}
+.chips button{text-align:center}
+/* Stor text i telefonen: raden längst ned och rubriker ryms på skärmen */
+h1{flex-wrap:wrap;overflow-wrap:anywhere}nav#tabs button{min-width:0;padding:0 6px;overflow-wrap:anywhere}nav#tabs button.menu{flex:0 1 auto;min-width:64px}
+.ctl .dd,.ctl .row2 button{height:auto}
