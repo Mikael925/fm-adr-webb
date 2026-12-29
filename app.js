@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.26.4';
+const VERSION = '0.27.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1156,6 +1156,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.27.0', d: '2026-12-29', ny: ['Dator: menyn står till vänster. Räkna och Sammanfattning har två spalter. Telefonen ser ut som förut.', 'Dator: Esc stänger en öppen ruta. Tabb-tangenten går till nästa fält när du har skrivit en mängd.'], fix: ['Dator: mushjulet kan inte längre ändra en mängd av misstag.'] },
   { v: '0.26.4', d: '2026-12-29', fix: ['Start: rätt stavning av ett namn under "Credits".'] },
   { v: '0.26.3', d: '2026-12-29', fix: ['Start: rätt roller under "Credits".'] },
   { v: '0.26.2', d: '2026-12-29', ny: ['Start: "Credits" längst ned visar vem som har gjort vad.'] },
@@ -1242,6 +1243,7 @@ function viewSearch() {
     <div class="para"><b>iPhone (Safari)</b>1. Öppna sidan i Safari.<br>2. Tryck på Dela (fyrkant med pil upp).<br>3. Tryck på "Lägg till på hemskärmen".<br>4. Tryck på "Lägg till".</div>
     <div class="para"><b>Android (Chrome)</b>1. Öppna sidan i Chrome.<br>2. Tryck på menyn (tre punkter).<br>3. Tryck på "Installera app" eller "Lägg till på startskärmen".</div>
     <div class="para"><b>Starta sedan från ikonen</b>Appen fungerar nu utan internet. Data finns i telefonen.</div>
+    <div class="para"><b>Dator (Chrome eller Edge)</b>1. Öppna sidan.<br>2. Klicka på installera-ikonen till höger i adressfältet.<br>3. Klicka på "Installera".</div>
     <div class="para"><b>OBS</b>• Öppna appen en gång med internet först. Annars finns inga data i telefonen.<br>• Nya versioner kommer bara när du har internet. Öppna appen med internet ibland.<br>• Om du tömmer webbläsarens data, tas appens data bort. Din last och egna lista tas också bort.<br>• Länkar under Böcker kräver internet.</div>
     </div></details>` + apkBox() + infoBody();
   } else {
@@ -1328,7 +1330,7 @@ const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h
 function viewRakna() {
   const r = calc();
   const pct = Math.min(100, r.points / 10);
-  let h = `<h1 class="wrap">Räkna<span class="sp"></span>${S.items.length ? `<button class="small tom" data-act="clear">${BIN}Töm lasten</button>` : ''}<button class="small" data-act="tpl">Mallar</button></h1>`;
+  let h = `<div class="duo rakna"><div><h1 class="wrap">Räkna<span class="sp"></span>${S.items.length ? `<button class="small tom" data-act="clear">${BIN}Töm lasten</button>` : ''}<button class="small" data-act="tpl">Mallar</button></h1>`;
   const LV = { SPECIAL: 'Speciell', VALUE: S.mode === 'MIL' ? 'Värdeberäknad' : '1.1.3.6', FULL: 'ADR fullt' };
   h += `<div class="ctl"><div class="seg sm"><button data-act="mode" data-v="MIL" class="${S.mode === 'MIL' ? 'on' : ''}">Militär</button><button data-act="mode" data-v="CIV" class="${S.mode === 'CIV' ? 'on' : ''}">Civil</button></div>
   <button class="dd" data-act="lvlsheet"><span class="muted">Nivå:</span> <b>${LV[r.level]}</b><span class="sp"></span>▾</button>
@@ -1336,8 +1338,8 @@ function viewRakna() {
   h += `<div class="card res"><div class="row"><b class="grow">${esc(r.name)}</b><b class="${r.over ? 'no' : 'ok'}">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b></div>
   ${r.level !== 'FULL' ? `<div class="bar"><div style="width:${pct}%;background:${r.over ? 'var(--no)' : 'var(--ok)'}"></div></div>` : ''}
   <div class="src${r.over ? ' no' : ''}">${esc(r.reason)} · Källa: ${esc(r.src)}</div></div>`;
-  h += `<h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>${lokal('Lasten sparas', 'den')}`;
-  if (!S.items.length) h += `<div class="card muted">Ingen last. Sök och lägg till artikel nedan.</div>`;
+  h += `</div><div><h2>Last${S.tpl ? ' – mall: ' + esc(S.tpl) : ''}</h2>${lokal('Lasten sparas', 'den')}`;
+  if (!S.items.length) h += `<div class="card muted">Ingen last. Sök under "Lägg till artikel".</div>`;
   h += r.gone.map(i => `<div class="card item bad"><div class="row"><div class="grow"><b class="no">${esc(i.name || 'Okänd artikel')}: finns inte längre i tabell A</b><div class="muted">Räknas inte. Ta bort den och lägg till rätt UN-nummer.</div></div><button class="small" data-act="del" data-i="${i.idx}" aria-label="Ta bort">✕</button></div></div>`).join('');
   h += r.items.map(i => {
     const idx = i.idx, e = i.e;
@@ -1347,12 +1349,11 @@ function viewRakna() {
     ${e.how === 'TOM' ? '' : `<div class="qty"><button data-act="qty" data-i="${idx}" data-d="-1">−</button><input type="number" inputmode="decimal" step="any" placeholder="Skriv" aria-label="Mängd" data-act="setqty" data-i="${idx}" value="${i.qty > 0 ? dec(i.qty) : ''}"><button data-act="qty" data-i="${idx}" data-d="1">+</button><span class="muted" style="min-width:90px">${esc(unitFor(i))}</span></div>`}${e.st || e.c === '1' || e.how ? '' : `<div class="chips" style="margin:6px 0 0;align-items:center"><span class="${i.st ? 'muted' : 'no'}">Mängden är i</span>${[['S', 'kg'], ['L', 'liter']].map(([k, n]) => `<button class="${i.st === k ? 'on' : ''}" data-act="unit" data-i="${idx}" data-v="${k}">${n}</button>`).join('')}</div>`}${e.how ? '' : optChips(i)}${howChips(i)}
     <div class="src">${ptsTxt(i, r)}</div></div>`;
   }).join('');
-  h += `<h2>Lägg till artikel</h2><input type="search" id="addq" aria-label="Sök artikel" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
+  h += `</div><div><h2>Lägg till artikel</h2><input type="search" id="addq" aria-label="Sök artikel" placeholder="UN-nr, namn eller M-nr…" value="${esc(S.addQ)}" autocomplete="off"><div id="addres">${addResults()}</div>`;
   h += `<h2>Egen lista (materiel)</h2><div class="card"><div>${AMKAT.length ? `<b>${AMKAT.length} artiklar</b> från AMKAT (FMV) finns inbyggda. ` : ''}${store.get('own', []).length ? `<b>${store.get('own', []).length} egna artiklar</b> i telefonen.` : 'Ingen egen lista.'}</div>
   <div class="muted">Importera CSV (fbet;fben;un;klassificering;kg_per_st).</div>${lokal('Listan sparas', 'den')}
   <div class="row" style="margin-top:8px"><label class="btn grow" style="display:flex;align-items:center;justify-content:center">Importera fil<input type="file" id="csv" accept=".csv,.txt,text/csv,text/plain" hidden></label>${store.get('own', []).length ? '<button data-act="clearown">Ta bort</button>' : ''}</div></div>`;
-  h += exCard(r);
-  h += warnCard(r);
+  h += '</div><div>' + exCard(r) + warnCard(r) + '</div></div>';
   return h;
 }
 // Frågor som bestämmer reglerna för varan: [fält, fråga, svar].
@@ -1407,7 +1408,7 @@ function signReq(r) {
   if (m.plc.includes('M')) p.push('miljömärke på samma platser som storetiketterna');
   if (m.plc.includes('H')) p.push('märke för förhöjd temperatur'); else if (m.hot1 && m.hot1.length) p.push(`märke för förhöjd temperatur om UN ${[...new Set(m.hot1)].join(', ')} är minst 100 °C`);
   m.ibc.forEach(b => p.push(`varje IBC med UN ${b.un}: "UN ${b.un}" och etikett ${b.l.filter(l => l !== 'M').join(', ')}${b.l.includes('M') ? ' och miljömärke' : ''} på två motstående sidor`));
-  if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning" längre upp.`, s: 'ADR-S ' + [m.ibc.length && '5.2.1.4, 5.2.2.1.7', m.ibc.some(b => b.l.includes('M')) && '5.2.1.8.1, 5.2.1.8.2', ((m.front && m.front.length) || m.side.length) && '5.3.2.1', (m.plc.includes('H') || (m.hot1 && m.hot1.length)) && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
+  if (p.length) r.req.push({ t: `Skyltar och märken för den här lasten: ${p.join('; ')}. Läs mer i "Fordonet och märkning".`, s: 'ADR-S ' + [m.ibc.length && '5.2.1.4, 5.2.2.1.7', m.ibc.some(b => b.l.includes('M')) && '5.2.1.8.1, 5.2.1.8.2', ((m.front && m.front.length) || m.side.length) && '5.3.2.1', (m.plc.includes('H') || (m.hot1 && m.hot1.length)) && '5.3.3', m.plc.includes('M') && '5.3.6'].filter(Boolean).join(', '), g: 'U' });
   const V = vehOf(S.veh), mil = S.mode === 'MIL', U = (t, a, k) => r.req.push({ t, s: a + (mil && k ? `, SäkI 13 kap 2 mom ${k}` : ''), g: 'U' });
   if (m.full && V.cont && m.plc.some(l => l !== 'M' && l !== 'H')) { const e = m.plc.includes('M'); U(`Syns containerns storetiketter${e ? ' och miljömärken' : ''} inte utanför fordonet: sätt samma på fordonets båda långsidor och bak.`, 'ADR-S 5.3.1.3' + (e ? ', 5.3.6.1' : ''), e ? '47, 48' : '47'); }
   if (V.v === 'tankc' && m.side.length) U('Syns sifferskyltarna på tankcontainerns sidor inte utanför fordonet: sätt samma orange skyltar på fordonets långsidor. Behövs inte om tanken är högst 3000 liter.', 'ADR-S 5.3.2.1.5');
@@ -1457,14 +1458,14 @@ function viewSummary() {
   h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>📄 Godsdeklaration (svenska / English) – PDF</button>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last än. Gå till Räkna och lägg till artiklar, eller ladda en mall.</div>`;
   const mk = marking(r);
-  h += `<h2>Fordonet och märkning</h2>${vehButtons(r, VEH)}`;
+  h += `<div class="duo"><div><h2>Fordonet och märkning</h2>${vehButtons(r, VEH)}`;
   if (r.items.length) h += `<div class="card">${vehSvg(mk)}${mk.txt.map(([t, s, no]) => `<div class="para${no ? ' no' : ''}">${esc(t)}${src(s)}</div>`).join('')}${envBox(r)}
   <div style="margin-top:6px">${vehOf(S.veh).kind === 'tank' ? 'Lastens faror:' : 'Etiketter på kolli:'}</div>${r.labels.map(l => `<div class="row">${labHtml(l)}<span>${esc(l)} – ${esc(labelMeaning(l))}</span></div>`).join('') || '<div class="muted">–</div>'}${src(vehOf(S.veh).kind === 'tank' ? 'ADR-S tabell A kolumn 5' : 'ADR-S 5.2.2')}</div>`;
   h += exCard(r);
   h += warnCard(r);
   h += `<h2>Lastlista</h2><div class="card">${r.items.map(i => `<div class="para">UN ${esc(i.e.un)} ${esc(i.name || nameOf(i.e))}<br><span class="muted">${esc(i.e.lab ? 'Etikett ' + i.e.lab : '')} · ${esc(variant(i.e))} · ${i.pcs ? fmt(i.pcs) + ' st · ' : ''}${esc(qtyTxt(i))} · ${fmt(ptsOf(i))} p</span></div>`).join('') || '<span class="muted">–</span>'}
   <div style="margin-top:8px"><b>Totalt: ${fmt(r.points)}</b></div></div>`;
-  h += reqList(r);
+  h += '</div><div>' + reqList(r) + '</div></div>';
   h += `<button class="big" data-act="print" ${r.items.length ? '' : 'disabled'}>Spara sammanfattning som PDF</button>${PDFTXT}`;
   if (inApp()) h += `<div class="card no">Du har öppnat sidan i en app (t.ex. Instagram). Där fungerar inte alltid PDF och offline. Tryck på ⋮ och välj "Öppna i Chrome" / "Öppna i webbläsare".</div>`;
   h += `<p class="muted">Appen är ett hjälpmedel. SäkI Tp farligt gods och beslut av chef/säkerhetsrådgivare gäller alltid först.</p>`;
@@ -2051,6 +2052,32 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'addq') { S.addQ = ev.target.value; $('#addres').innerHTML = addResults(); }
 });
 
+// ---------- Dator: tangentbord och mus ----------
+// Sidan ritas om när ett fält ändras. Då försvinner fältet som Tabb skulle gå till. Hitta samma fält i den nya sidan.
+const focKey = x => x.tagName + x.id + JSON.stringify({ ...x.dataset });
+const focList = () => [...($('#sheet').hidden ? document : $('#sheet')).querySelectorAll('a[href],button,input,select,summary')].filter(x => !x.disabled && x.getClientRects().length);
+let kbd = false; // sant när användaren går med Tabb
+document.addEventListener('pointerdown', () => { kbd = false; }, true);
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'Escape' && !$('#sheet').hidden) { ev.preventDefault(); document.activeElement?.blur(); closeSheet(); return; } // blur: det som är skrivet sparas först
+  if (ev.key !== 'Tab') return;
+  kbd = true;
+  const a = document.activeElement; if (!a || !/^(number|text)$/.test(a.type || '')) return;
+  const l = focList(), n = l[l.indexOf(a) + (ev.shiftKey ? -1 : 1)]; if (!n) return;
+  const k = focKey(n), same = l.filter(x => focKey(x) === k).indexOf(n);
+  a.blur(); // sparar fältet och ritar kanske om sidan
+  if (a.isConnected) { a.focus(); return; }
+  const m = focList().filter(x => focKey(x) === k)[same]; if (m) { ev.preventDefault(); m.focus(); if (m.select && m.type !== 'checkbox') m.select(); }
+});
+// Enter eller mellanslag på en knapp ritar om sidan: håll kvar fokus på samma knapp.
+document.addEventListener('click', () => {
+  const a = document.activeElement; if (!kbd || !a || a === document.body) return;
+  const k = focKey(a);
+  setTimeout(() => { if (!a.isConnected && document.activeElement === document.body) focList().find(x => focKey(x) === k)?.focus(); });
+}, true);
+// Mushjulet ändrar annars talet i ett fält som är valt.
+document.addEventListener('wheel', () => { const a = document.activeElement; if (a && a.type === 'number') a.blur(); }, { passive: true });
+
 // CSV med ; eller tabb. Text inom citattecken får innehålla ; och "" (Excel).
 function csvRows(text) {
   const rows = []; let row = [], c = '', q = false;
@@ -2106,7 +2133,11 @@ function navBar() {
   const t = S.tab, hasLoad = S.items.length > 0, TABN = ['Start', 'Räkna', 'Samman&shy;fattning'];
   const back = t > 0 ? `<button data-tab="${t - 1}">‹ Bakåt<small>${TABN[t - 1]}</small></button>` : '<button disabled>‹ Bakåt<small>&nbsp;</small></button>';
   const next = t < 2 ? `<button data-tab="${t + 1}">Nästa ›<small>${TABN[t + 1]}</small></button>` : `<button data-act="dg" ${hasLoad ? '' : 'disabled'}>Nästa ›<small>Gods&shy;deklaration</small></button>`;
-  return back + `<button class="menu" data-act="menu" aria-label="Meny"><svg viewBox="0 0 24 24">${TABI[t]}</svg><small>${TABN[t]}</small></button>` + next;
+  return back + `<button class="menu" data-act="menu" aria-label="Meny"><svg viewBox="0 0 24 24">${TABI[t]}</svg><small>${TABN[t]}</small></button>` + next + sideNav();
+}
+// Dator: menyn till vänster. style.css visar den i stället för raden längst ned.
+function sideNav() {
+  return `<div class="side"><b>FM-ADR</b>${TABN.map((n, i) => `<button class="menu-it${i === S.tab ? ' on' : ''}" data-tab="${i}"${i === S.tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${TABI[i]}</svg>${n}</button>`).join('')}<button class="menu-it" data-act="dg"${S.items.length ? '' : ' disabled'}><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Godsdeklaration</button></div>`;
 }
 function menuSheet() {
   sheet(`<h2>Gå till</h2>${TABN.map((n, i) => `<button class="big menu-it ${i === S.tab ? 'on' : ''}" data-tab="${i}"><svg viewBox="0 0 24 24">${TABI[i]}</svg> ${n}</button>`).join('')}<button class="big menu-it" data-act="dg" ${S.items.length ? '' : 'disabled'}>📄 Godsdeklaration</button>`);
