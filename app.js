@@ -64,7 +64,7 @@ function searchAdr(q, limit = 30) {
   const al = new Set(Object.entries(DB.aliases).filter(([k]) => k.includes(q) || q.includes(k)).flatMap(([, v]) => v));
   const hits = DB.rows.filter(e => al.has(e.un) || (DB.names[e.un] || '').toLowerCase().includes(q) || e.sv.toLowerCase().includes(q));
   // Ordning: ämnet som heter så (eller handelsnamnet) först. "gasol" ska ge gasol, inte diesel (GASOLJA). Samma träffar som förut, bara annan ordning.
-  const exakt = new Set(DB.aliases[q] || []), start = new Set(Object.entries(DB.aliases).filter(([k]) => q.startsWith(k)).flatMap(([, v]) => v));
+  const exakt = new Set(Object.hasOwn(DB.aliases, q) ? DB.aliases[q] : []), start = new Set(Object.entries(DB.aliases).filter(([k]) => q.startsWith(k)).flatMap(([, v]) => v));
   const rank = e => {
     const n = [DB.names[e.un] || '', e.sv].map(x => x.toLowerCase());
     if (exakt.has(e.un)) return -1;
