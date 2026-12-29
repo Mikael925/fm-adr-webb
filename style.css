@@ -93,3 +93,5 @@ h1{flex-wrap:wrap;overflow-wrap:anywhere}nav#tabs button{min-width:0;padding:0 6
 .ctl .dd,.ctl .row2 button{height:auto}
 /* Rutan överst i Sammanfattning: vad som är kvar */
 .goto{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;height:auto;margin:6px 0 0;padding:6px 12px;font-size:15px;text-align:left;background:var(--s2);color:var(--t)}.goto .grow{flex:1;min-width:0}.goto .muted{font-weight:400}#left>.muted{margin-top:8px}details.req{scroll-margin-top:calc(8px + env(safe-area-inset-top))}
+/* Meddelande med Ångra */
+.toast:has(button){display:flex;align-items:center;gap:12px;width:calc(100vw - 28px);max-width:560px;pointer-events:auto;padding:8px 8px 8px 16px}.toast span{flex:1;min-width:0;overflow-wrap:anywhere}.toast button{flex:none;background:#f2f2f2;color:#111}

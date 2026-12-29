@@ -1131,3 +1131,13 @@ test('Rutan överst i Sammanfattning: kvar, klart och fel i lasten', async () =>
   assert.match(run('viewSummary()'), /id="left"[^]*data-act="dg"[^]*class="req/);
   run('S.items = []'); assert.doesNotMatch(run('viewSummary()'), /id="left"/);
 });
+test('Ångra: borttagen vara kommer tillbaka på samma plats, med mängd och bockar', async () => {
+  const run = await app();
+  run(`last('MIL','VALUE',[['1202','',200],['1203','',20],['1965','',11]]); store.set('chk', Object.fromEntries(chkRows(calc()).map(q => [chkKey(q), Date.now()])))`);
+  const fore = run('JSON.stringify(S.items)'), klar = run(`chkState(calc(), 'K').txt`);
+  run('delItem(1)'); assert.equal(run('S.items.length'), 2);
+  run('undoDel()'); assert.equal(run('JSON.stringify(S.items)'), fore); assert.equal(run(`chkState(calc(), 'K').txt`), klar);
+  run('undoDel()'); assert.equal(run('S.items.length'), 3); // bara en gång
+  run('delItem(1); S.items[0].qty = 300; save(); undoDel()'); assert.notEqual(run(`chkState(calc(), 'K').txt`), klar); assert.equal(run('S.items.length'), 3);
+  run('delItem(0); noUndo(); undoDel()'); assert.equal(run('S.items.length'), 2);
+});

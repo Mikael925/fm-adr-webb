@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.23.0';
+const VERSION = '0.24.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1156,6 +1156,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.24.0', d: '2026-12-29', ny: ['Räkna: tar du bort en vara med ✕, visas "Ångra" i 8 sekunder. Tryck på den för att få tillbaka varan med samma mängd.'] },
   { v: '0.23.0', d: '2026-12-29', ny: ['Sammanfattning: en ruta överst visar vilka checklistor som är kvar. Tryck på en rad för att gå till listan. Har lasten ett fel, står det först.'] },
   { v: '0.22.1', d: '2026-12-29', fix: ['Sök: ämnet som heter som ditt sökord visas först. Förut gav "gasol" diesel överst, och "klor" gav saltsyra.', 'Små knappar är större, så att du kan trycka med handskar. Till exempel kg eller liter, frågan om batteriet är skadat, och valen i godsdeklarationen.', 'Korta meddelanden längst ned visas längre.', 'Stor text i telefonen: knapparna längst ned och rubrikerna ryms på skärmen.'] },
   { v: '0.22.0', d: '2026-12-27', ny: ['Räkna: "Töm lasten" är nu en röd knapp med soptunna, överst på sidan. Appen frågar "Är du säker?" innan lasten tas bort.'] },
@@ -1908,7 +1909,23 @@ function pickSheet(i, o, m) {
   sheet(`<h2>Välj rätt rad</h2><div class="card">${m.mismatch ? `<b class="no">Klassen stämmer inte.</b><div>Listan anger ${esc(o.cl || '–')} för UN ${esc(o.un)}. Den klassen finns inte för detta UN-nummer i tabell A.</div>` : `<b>Flera rader passar UN ${esc(o.un)} ${esc(o.cl)}.</b>`}<div>Se märkningen på kollit. Välj sedan raden.</div></div>`
     + m.rows.map(e => `<button class="hit" data-act="pick" data-i="${i}" data-id="${esc(e.id)}"><b>UN ${esc(e.un)} · ${esc(variant(e))}</b><br><span class="muted">${esc(e.sv)} · Kat ${catOf(e) >= 0 ? catOf(e) : '–'} · Etikett ${esc(e.lab || '–')}</span></button>`).join(''));
 }
-function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute?.('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3500); }
+// Senast borttagna vara. after = lasten efter borttagningen: bockarna kommer bara tillbaka om lasten sedan inte har ändrats.
+let UNDO = null;
+const noUndo = () => { UNDO = null; document.querySelectorAll('.toast').forEach(x => x.remove()); };
+function delItem(i) {
+  const item = S.items[i]; if (!item) return;
+  const chk = chkGet(); S.items.splice(i, 1); UNDO = { item, i, chk, key: sigSnap() };
+  save(); render(); toast(`${item.name || (byId(item.id) ? nameOf(byId(item.id)) : 'Varan')} är borttagen.`, true);
+}
+const sigSnap = () => JSON.stringify([S.items, S.veh, S.mode, S.level, S.heavy]);
+function undoDel() {
+  const u = UNDO; noUndo(); if (!u) return;
+  const same = sigSnap() === u.key;
+  S.items.splice(Math.min(u.i, S.items.length), 0, u.item);
+  if (same) store.set('chk', { ...u.chk, ...chkGet() });
+  save(); render(); toast('Varan är tillbaka i lasten');
+}
+function toast(t, undo) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute?.('role', 'status'); d.textContent = t; if (undo) d.innerHTML = `<span>${esc(t)}</span><button data-act="undo">Ångra</button>`; document.body.appendChild(d); setTimeout(() => d.remove(), undo ? 8000 : 3500); }
 
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-act],[data-tab]');
@@ -1935,16 +1952,17 @@ document.addEventListener('click', ev => {
     case 'env': it.env = !isEnv(it); save(); render(); break;
     case 'tglheavy': S.heavy = !S.heavy; save(); render(); break;
     case 'veh': S.veh = b.dataset.v; closeSheet(); save(); render(); break;
-    case 'del': S.items.splice(i, 1); save(); render(); break;
+    case 'del': delItem(i); break;
+    case 'undo': undoDel(); break;
     case 'qty': it.qty = clean(Math.max(0, it.qty + +b.dataset.d)); setPcs(it); save(); render(); break;
     case 'pcs': it.pcs = Math.max(0, (it.pcs || 0) + +b.dataset.d); it.qty = clean(it.pcs * it.kgpc); save(); render(); break;
     case 'clear': sheet(`<h2>Är du säker?</h2><p>${S.items.length === 1 ? 'Artikeln' : `Alla ${S.items.length} artiklar`} i lasten tas bort. Det går inte att ångra. Sparade mallar finns kvar.</p><div class="row"><button class="grow" data-act="close">Nej</button><button class="grow" data-act="clearyes">Ja</button></div>`, ''); break;
-    case 'clearyes': S.items = []; S.tpl = null; closeSheet(); save(); render(); toast('Lasten är tömd'); break;
+    case 'clearyes': S.items = []; S.tpl = null; closeSheet(); save(); render(); noUndo(); toast('Lasten är tömd'); break;
     case 'clearown': if (confirm('Ta bort egen lista från telefonen?')) { store.set('own', []); render(); } break;
     case 'tpl': tplSheet(); break;
     case 'tplsave': { const n = $('#tplname').value.trim(); if (!n) break; const old = store.get('tpl', []), l = old.filter(t => t.name !== n); if (l.length < old.length && n !== S.tpl && !confirm(`Mallen "${n}" finns redan.\n\nVill du skriva över den?`)) break; l.push({ name: n, items: S.items }); store.set('tpl', l); S.tpl = n; closeSheet(); toast('Mall sparad'); render(); break; }
     case 'tpladd': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t) { S.items = S.items.concat(JSON.parse(JSON.stringify(t.items))); save(); toast(`${t.name} lagd till lasten`); } closeSheet(); render(); break; }
-    case 'tplload': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t && S.items.length && !confirm(`Ladda mallen "${t.name}"?\n\nDin nuvarande last (${S.items.length} artiklar) tas bort.\n\nTryck + i stället för att lägga till mallen.`)) break; if (t) { S.items = JSON.parse(JSON.stringify(t.items)); S.tpl = t.name; store.set('chk', {}); save(); } closeSheet(); render(); break; }
+    case 'tplload': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t && S.items.length && !confirm(`Ladda mallen "${t.name}"?\n\nDin nuvarande last (${S.items.length} artiklar) tas bort.\n\nTryck + i stället för att lägga till mallen.`)) break; if (t) { S.items = JSON.parse(JSON.stringify(t.items)); S.tpl = t.name; store.set('chk', {}); noUndo(); save(); } closeSheet(); render(); break; }
     case 'tpldel': if (confirm('Ta bort mall?')) { store.set('tpl', store.get('tpl', []).filter(t => t.name !== b.dataset.n)); tplSheet(); } break;
     case 'explain': explainSheet(); break;
     case 'hist': histSheet(); break;
@@ -1962,7 +1980,7 @@ document.addEventListener('click', ev => {
     case 'chkask': sheet('<h2>Är du säker?</h2><p>Alla bockar i alla checklistor tas bort. Lasten ändras inte.</p><div class="row"><button class="grow" data-act="chkno">Nej</button><button class="grow" data-act="chkclr">Ja</button></div>', ''); break;
     case 'chkno': closeSheet(); break;
     case 'chkclr': store.set('chk', {}); closeSheet(); render(); toast('Alla bockar är borttagna'); break;
-    case 'wipe': if (confirm('Radera alla dina uppgifter i den här telefonen eller datorn?\n\nLast, mallar, egen lista, godsdeklaration, underskrift, bockar och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
+    case 'wipe': if (confirm('Radera alla dina uppgifter i den här telefonen eller datorn?\n\nLast, mallar, egen lista, godsdeklaration, underskrift, bockar och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); noUndo(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
 });
