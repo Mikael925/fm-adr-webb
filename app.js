@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.25.0';
+const VERSION = '0.26.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1156,6 +1156,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.26.0', d: '2026-12-29', ny: ['Telefonens bakåtknapp stänger rutan som är öppen, till exempel godsdeklarationen. Förut lämnade du sidan.'] },
   { v: '0.25.0', d: '2026-12-29', ny: ['Räkna: under sökrutan visas dina favoriter och de fem senast använda varorna. Tryck på ☆ vid en vara för att spara den som favorit.'] },
   { v: '0.24.0', d: '2026-12-29', ny: ['Räkna: tar du bort en vara med ✕, visas "Ångra" i 8 sekunder. Tryck på den för att få tillbaka varan med samma mängd.'] },
   { v: '0.23.0', d: '2026-12-29', ny: ['Sammanfattning: en ruta överst visar vilka checklistor som är kvar. Tryck på en rad för att gå till listan. Har lasten ett fel, står det först.'] },
@@ -1891,12 +1892,25 @@ async function updateApp() {
   location.replace(location.pathname + '?v=' + Date.now());
 }
 // ---------- Popup ----------
+// Bakåtknappen i webbläsaren stänger rutan. En öppen ruta har en egen rad i webbläsarens historik. Android-appen har en egen bakåtknapp (fmBack).
+let histBusy = false;
+const histOn = () => !!(window.history && window.history.pushState && !window.FmAndroid);
+function histSync() {
+  if (!histOn() || histBusy) return;
+  const open = !$('#sheet').hidden, g = !!(history.state && history.state.ruta);
+  if (open && !g) history.pushState({ ruta: 1 }, ''); else if (!open && g) { histBusy = true; history.back(); }
+}
+window.addEventListener?.('popstate', () => {
+  if (histBusy) histBusy = false; else if (!$('#sheet').hidden && !(history.state && history.state.ruta)) closeSheet();
+  histSync();
+});
 function sheet(html, foot = `<button class="big" data-act="close">Stäng</button>`) {
   const ny = $('#sheet').hidden;
   $('#sheet-body').innerHTML = html + foot; $('#sheet').hidden = false;
   if (ny) $('.sheet-box').scrollTop = 0; // Ny ruta börjar överst. En öppen ruta som ritas om stannar kvar, annars hoppar godsdeklarationen.
+  histSync();
 }
-function closeSheet() { $('#sheet').hidden = true; chkOld(); } // godsdeklarationen kan ha ändrat antal kollin
+function closeSheet() { $('#sheet').hidden = true; if (histOn()) setTimeout(histSync, 0); chkOld(); } // godsdeklarationen kan ha ändrat antal kollin
 function tplSheet() {
   const list = store.get('tpl', []).sort((a, b) => a.name.localeCompare(b.name, 'sv'));
   sheet(`<h2>Mallar</h2>${lokal('Mallarna sparas', 'dem')}<div class="row"><input type="text" id="tplname" class="grow" placeholder="Namn på mall" value="${esc(S.tpl || '')}"><button data-act="tplsave">Spara</button></div>
@@ -2112,7 +2126,9 @@ window.addEventListener?.('storage', e => { if (e.key?.startsWith('fmadr.') && e
   AMKAT = parseCsv(await fetch('data/amkat.csv').then(r => r.ok ? r.text() : '').catch(() => ''));
   DB = a; DB.byId = new Map(a.rows.map(r => [r.id, r])); INFO = i;
   DB.en = await fetch('data/en_names.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (histOn()) history.scrollRestoration = 'manual'; // annars hoppar sidan när rutan stängs
   render();
+  histSync(); // sidan laddades om med en öppen ruta
   loadApk();
   if ('serviceWorker' in navigator) {
     const had = !!navigator.serviceWorker.controller;
