@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.24.0';
+const VERSION = '0.25.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1156,6 +1156,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.25.0', d: '2026-12-29', ny: ['Räkna: under sökrutan visas dina favoriter och de fem senast använda varorna. Tryck på ☆ vid en vara för att spara den som favorit.'] },
   { v: '0.24.0', d: '2026-12-29', ny: ['Räkna: tar du bort en vara med ✕, visas "Ångra" i 8 sekunder. Tryck på den för att få tillbaka varan med samma mängd.'] },
   { v: '0.23.0', d: '2026-12-29', ny: ['Sammanfattning: en ruta överst visar vilka checklistor som är kvar. Tryck på en rad för att gå till listan. Har lasten ett fel, står det först.'] },
   { v: '0.22.1', d: '2026-12-29', fix: ['Sök: ämnet som heter som ditt sökord visas först. Förut gav "gasol" diesel överst, och "klor" gav saltsyra.', 'Små knappar är större, så att du kan trycka med handskar. Till exempel kg eller liter, frågan om batteriet är skadat, och valen i godsdeklarationen.', 'Korta meddelanden längst ned visas längre.', 'Stor text i telefonen: knapparna längst ned och rubrikerna ryms på skärmen.'] },
@@ -1274,7 +1275,7 @@ const PDFTXT = '<div class="muted lokal">🔒 PDF:en skickas inte till webbplats
 function privBox() {
   return `<details class="grp"><summary>🔒 Så sparas dina uppgifter</summary><div>
     <div class="para"><b>Bara du har dem</b>Det du skriver sparas bara i din egen telefon eller dator. Det sparas inte på webbplatsen. Ingen annan på nätet kan se det.<br>• Andra som öppnar webbplatsen ser inte det du har skrivit.<br>• Skriver du i telefonen, syns det inte i datorn.<br>• Andra får uppgifterna bara om du själv skickar dem, t.ex. som PDF.</div>
-    <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Godsdeklaration med namn, adresser och underskrift<br>• Bockar i checklistorna<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
+    <div class="para"><b>Det här sparas</b>• Last, mallar och egen lista<br>• Favoriter och senast använda varor<br>• Godsdeklaration med namn, adresser och underskrift<br>• Bockar i checklistorna<br>• Dina val, t.ex. militär eller civil, fordon och ljust läge</div>
     <div class="para"><b>Så länge finns uppgifterna kvar</b>Tills du ändrar eller raderar dem, tömmer webbläsarens data eller tar bort appen. Safari kan radera dem om du inte öppnar sidan på en vecka. Lägg därför till appen på hemskärmen, se Tips.</div>
     <div class="para"><b>Andra kan se dem på din telefon eller dator</b>Den som lånar din telefon eller dator kan öppna appen och se uppgifterna. Radera dem först, med knappen längst ner.</div>
     <div class="para"><b>PDF</b>PDF:en görs i din telefon eller dator. Den skickas inte till webbplatsen. Du väljer själv var den sparas och vem som får den. Väljer du iCloud eller Google Drive, finns den också där. PDF:en är en egen fil. Knappen här raderar den inte, så ta bort den själv.</div>${window.FmAndroid ? `
@@ -1365,11 +1366,28 @@ function howChips(i) {
   const t = { LQ: 'LQ', EQ: 'EQ', TOM: 'Tömd, ej rengjord' };
   return `<details class="sub"${i.e.how ? ' open' : ''}><summary>LQ, EQ eller tömd förpackning</summary><div class="chips" style="margin:6px 0 0">${[['', 'Vanligt'], ...ok.map(k => [k, t[k]])].map(([k, n]) => `<button class="${(i.e.how || '') === k ? 'on' : ''}" data-act="how" data-i="${i.idx}" data-v="${k}">${n}</button>`).join('')}</div><div class="muted">Välj LQ eller EQ bara om kollina har det märket.</div></details>`;
 }
+// Favoriter och senast använda. Bara en nyckel sparas. Varan hämtas ur tabell A eller listan varje gång, så att vikt och klass aldrig är gamla.
+const ownKey = a => 'o|' + JSON.stringify([a.fbet, a.fben, a.un, a.cl, a.kg || 0]);
+const keyList = k => { const l = store.get(k, []); return Array.isArray(l) ? l : []; };
+function keyHits(keys) {
+  const o = keys.some(k => k[0] === 'o') ? new Map(own().map((a, i) => [ownKey(a), [a, i]])) : null;
+  return keys.map(k => { const e = k[0] === 'a' && byId(k.slice(2)), x = k[0] === 'o' && o.get(k); return e ? [k, adrHit(e, 'add')] : x ? [k, ownHit(...x)] : null; }).filter(Boolean);
+}
+const recent = k => store.set('sen', [k, ...keyList('sen').filter(x => x !== k)].slice(0, 20));
+function starRow([k, html]) {
+  const on = keyList('fav').includes(k);
+  return `<div class="row">${html.replace('class="hit"', 'class="hit grow"')}<button class="small star${on ? ' on' : ''}" data-act="fav" data-k="${esc(k)}" aria-pressed="${on}" aria-label="Favorit">${on ? '★' : '☆'}</button></div>`;
+}
+function quickList() {
+  const f = keyList('fav'), fav = keyHits(f), sen = keyHits(keyList('sen').filter(k => !f.includes(k))).slice(0, 5);
+  return (fav.length ? `<h3>Favoriter</h3>${fav.map(starRow).join('')}` : '') + (sen.length ? `<h3>Senast använda</h3>${sen.map(starRow).join('')}` : '')
+    + (sen.length && !fav.length ? '<div class="muted">Tryck på ☆ för att spara en vara som favorit.</div>' : '');
+}
 function addResults() {
   const q = S.addQ;
-  if (!q.trim()) return '';
+  if (!q.trim()) return quickList();
   const ow = searchOwn(q, 15), hint = hintFor(q);
-  const eget = ow.map(a => ownHit(a, a.i)).join(''), tabA = searchAdr(q, 15).map(e => adrHit(e, 'add')).join('');
+  const eget = ow.map(a => starRow([ownKey(a), ownHit(a, a.i)])).join(''), tabA = searchAdr(q, 15).map(e => starRow(['a|' + e.id, adrHit(e, 'add')])).join('');
   return (hint ? `<div class="card">${esc(hint[1])}${src(hint[3])}</div>` : '') + (isUn(q) ? tabA + eget : eget + tabA);
 }
 
@@ -1937,8 +1955,9 @@ document.addEventListener('click', ev => {
     case 'q': S.q = b.dataset.q; render(); break;
     case 'msk': mskSheet(); break;
     case 'nod': { const n = NOD[+b.dataset.i]; sheet(`<h2>${n[0]} ${n[1]}</h2>` + n[2].map(([t, x, k]) => `<div class="para"><b>${esc(t)}</b>${esc(x)}${src(k)}</div>`).join('')); break; }
-    case 'add': addItem(b.dataset.id); break;
-    case 'addown': { const o = own()[i], m = adrFor(o); if (!m.rows.length) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } if (m.sure) addOwn(o, m.sure.id, m.cl); else pickSheet(i, o, m); break; }
+    case 'add': recent('a|' + b.dataset.id); addItem(b.dataset.id); break;
+    case 'fav': { const k = b.dataset.k, l = keyList('fav'), on = l.includes(k); store.set('fav', on ? l.filter(x => x !== k) : [...l, k]); $('#addres').innerHTML = addResults(); toast(on ? 'Borttagen från favoriter' : 'Sparad som favorit'); break; }
+    case 'addown': { const o = own()[i], m = adrFor(o); if (!m.rows.length) { toast('UN ' + o.un + ' finns inte i tabell A'); break; } recent(ownKey(o)); if (m.sure) addOwn(o, m.sure.id, m.cl); else pickSheet(i, o, m); break; }
     case 'pick': { const o = own()[i]; closeSheet(); addOwn(o, b.dataset.id); break; }
     case 'mode': S.mode = b.dataset.v; if (S.mode === 'CIV' && S.level === 'SPECIAL') S.level = 'VALUE'; save(); render(); break;
     case 'level': S.level = b.dataset.v; closeSheet(); save(); render(); break;
@@ -1958,7 +1977,7 @@ document.addEventListener('click', ev => {
     case 'pcs': it.pcs = Math.max(0, (it.pcs || 0) + +b.dataset.d); it.qty = clean(it.pcs * it.kgpc); save(); render(); break;
     case 'clear': sheet(`<h2>Är du säker?</h2><p>${S.items.length === 1 ? 'Artikeln' : `Alla ${S.items.length} artiklar`} i lasten tas bort. Det går inte att ångra. Sparade mallar finns kvar.</p><div class="row"><button class="grow" data-act="close">Nej</button><button class="grow" data-act="clearyes">Ja</button></div>`, ''); break;
     case 'clearyes': S.items = []; S.tpl = null; closeSheet(); save(); render(); noUndo(); toast('Lasten är tömd'); break;
-    case 'clearown': if (confirm('Ta bort egen lista från telefonen?')) { store.set('own', []); render(); } break;
+    case 'clearown': if (confirm('Ta bort egen lista från telefonen?')) { store.set('own', []); ['fav', 'sen'].forEach(k => store.set(k, keyHits(keyList(k)).map(x => x[0]))); render(); } break;
     case 'tpl': tplSheet(); break;
     case 'tplsave': { const n = $('#tplname').value.trim(); if (!n) break; const old = store.get('tpl', []), l = old.filter(t => t.name !== n); if (l.length < old.length && n !== S.tpl && !confirm(`Mallen "${n}" finns redan.\n\nVill du skriva över den?`)) break; l.push({ name: n, items: S.items }); store.set('tpl', l); S.tpl = n; closeSheet(); toast('Mall sparad'); render(); break; }
     case 'tpladd': { const t = store.get('tpl', []).find(t => t.name === b.dataset.n); if (t) { S.items = S.items.concat(JSON.parse(JSON.stringify(t.items))); save(); toast(`${t.name} lagd till lasten`); } closeSheet(); render(); break; }
@@ -1980,7 +1999,7 @@ document.addEventListener('click', ev => {
     case 'chkask': sheet('<h2>Är du säker?</h2><p>Alla bockar i alla checklistor tas bort. Lasten ändras inte.</p><div class="row"><button class="grow" data-act="chkno">Nej</button><button class="grow" data-act="chkclr">Ja</button></div>', ''); break;
     case 'chkno': closeSheet(); break;
     case 'chkclr': store.set('chk', {}); closeSheet(); render(); toast('Alla bockar är borttagna'); break;
-    case 'wipe': if (confirm('Radera alla dina uppgifter i den här telefonen eller datorn?\n\nLast, mallar, egen lista, godsdeklaration, underskrift, bockar och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); noUndo(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
+    case 'wipe': if (confirm('Radera alla dina uppgifter i den här telefonen eller datorn?\n\nLast, mallar, egen lista, favoriter, senast använda varor, godsdeklaration, underskrift, bockar och val tas bort. Det går inte att ångra.\n\nAppen fungerar som förut, också utan internet.')) { store.wipe(); noUndo(); Object.assign(S, start(), { dgLang: undefined }); $('#sheet-body').innerHTML = ''; document.body.classList.remove('light'); render(); window.scrollTo(0, 0); toast('Alla uppgifter är raderade'); } break;
     case 'light': document.body.classList.toggle('light'); store.set('light', document.body.classList.contains('light')); break;
   }
 });
