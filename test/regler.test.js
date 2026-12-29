@@ -1155,3 +1155,17 @@ test('Favoriter och senast använda: ordning, borttagen egen lista och saknat UN
   for (let i = 0; i < 30; i++) run(`recent('a|' + DB.rows[${i}].id)`);
   assert.equal(run(`store.get('sen').length`), 20);
 });
+
+test('Dator: menyn till vänster, spalterna är hela och telefonens rad är kvar', async () => {
+  const run = await app();
+  for (const t of [0, 1, 2]) {
+    run(`last('CIV','VALUE',[['1202','',5]]); S.tab = ${t}`); const n = run('navBar()');
+    assert.match(n, /^<button[^]*data-act="menu"[^]*<div class="side">/);
+    assert.equal(n.split('class="side"')[1].match(/aria-current="page"/g).length, 1); assert.match(n, new RegExp(`menu-it on" data-tab="${t}"`));
+  }
+  assert.doesNotMatch(run('sideNav()'), /disabled/); run('S.items = []'); assert.match(run('sideNav()'), /data-act="dg" disabled/);
+  for (const rows of ['', `['1202','',5]`, `['1202','',5000],['0081','',50]`]) for (const v of ['viewRakna', 'viewSummary']) {
+    run(`last('CIV','VALUE',[${rows}])`); const h = run(`${v}()`);
+    assert.equal((h.match(/<div\b/g) || []).length, (h.match(/<\/div>/g) || []).length, v);
+  }
+});

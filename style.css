@@ -97,3 +97,19 @@ h1{flex-wrap:wrap;overflow-wrap:anywhere}nav#tabs button{min-width:0;padding:0 6
 .toast:has(button){display:flex;align-items:center;gap:12px;width:calc(100vw - 28px);max-width:560px;pointer-events:auto;padding:8px 8px 8px 16px}.toast span{flex:1;min-width:0;overflow-wrap:anywhere}.toast button{flex:none;background:#f2f2f2;color:#111}
 /* Favoriter */
 .star{font-size:22px!important;background:var(--s2);color:var(--m)}.star.on{color:var(--t);border-color:var(--t)}
+/* Dator: meny till vänster, två spalter, rutor mitt på skärmen. Gäller bara med mus och minst 900 px bredd. Telefon och surfplatta ändras inte. */
+.side{display:none}
+@media screen and (min-width:900px) and (hover:hover) and (pointer:fine){
+body{padding-left:216px}main{max-width:1240px;padding:20px 28px 48px}
+nav#tabs{top:0;right:auto;width:216px;display:block;padding:20px 12px;border:0;border-right:1px solid var(--b);overflow-y:auto}
+nav#tabs>button{display:none}.side{display:flex;flex-direction:column;gap:8px}.side>b{font-size:20px;padding:0 12px 8px}
+nav#tabs .side button,body.light nav#tabs .side button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:48px;padding:0 12px;font-size:15px;font-weight:600;text-align:left;background:none;border-color:transparent;color:var(--t)}
+nav#tabs .side button.on,body.light nav#tabs .side button.on{background:var(--s2);border-color:var(--bb)}nav#tabs .side svg{width:22px;height:22px;flex:none}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:28px;align-items:start}
+.duo.rakna{grid-template-rows:auto auto 1fr}.duo.rakna>:nth-child(1){grid-column:1/-1}.duo.rakna>:nth-child(2){grid-area:2/1}.duo.rakna>:nth-child(3){grid-area:2/2/4/3}.duo.rakna>:nth-child(4){grid-area:3/1}
+.nod{grid-template-columns:repeat(3,1fr)}
+#sheet{align-items:center;justify-content:center;padding:24px}.sheet-box{max-width:760px;max-height:100%;border:1px solid var(--bb);border-radius:18px;padding:20px 24px}
+.sig{width:420px;max-width:100%}
+.toast{bottom:28px}
+button:not([disabled]):hover,.btn:hover,summary:hover{filter:brightness(1.2)}body.light button:not([disabled]):hover,body.light summary:hover{filter:brightness(.93)}
+}
