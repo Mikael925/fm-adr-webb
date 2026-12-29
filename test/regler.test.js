@@ -1120,3 +1120,14 @@ test('Sök: ämnet med det namnet kommer först, och inga träffar försvinner',
   assert.ok(run(`['0014', '0328', '0338'].every(u => searchAdr('ammunition', 15).some(e => e.un === u))`));
   assert.equal(run(`searchAdr('gasol', 9999).some(e => e.un === '1202')`), true);
 });
+test('Rutan överst i Sammanfattning: kvar, klart och fel i lasten', async () => {
+  const run = await app(), box = () => run('leftBox(calc())');
+  run(`last('MIL','VALUE',[['1202','',200]])`);
+  assert.match(box(), /Kvar innan ni kör: (\d) av \1 listor/);
+  run(`store.set('chk', Object.fromEntries(chkRows(calc()).map(q => [chkKey(q), Date.now()])))`);
+  assert.match(box(), /✓ Alla \d listor är bockade/); assert.doesNotMatch(box(), /○/);
+  run(`S.items[0].qty = 0`);
+  assert.match(box(), /Rätta lasten först/); assert.doesNotMatch(box(), /Alla \d listor är bockade/);
+  assert.match(run('viewSummary()'), /id="left"[^]*data-act="dg"[^]*class="req/);
+  run('S.items = []'); assert.doesNotMatch(run('viewSummary()'), /id="left"/);
+});

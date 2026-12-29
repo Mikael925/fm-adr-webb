@@ -1,6 +1,6 @@
 'use strict';
 // FM-ADR webb. All data finns i webbläsaren. Inget skickas till server.
-const VERSION = '0.22.1';
+const VERSION = '0.23.0';
 // Regelversion och slutdatum läses från data/adr.json: rules, validTo (ÅÅÅÅ-MM-DD), validNote.
 const expired = () => !!DB.validTo && today() > DB.validTo;
 const $ = s => document.querySelector(s);
@@ -1156,6 +1156,7 @@ const NOD = [
 // Versionshistorik: visas när man trycker på versionen på Start. REGEL: varje ny version ska ha en rad överst här, med samma nummer som VERSION.
 // v = version, d = datum (svensk tid), ny = nytt eller ändrat, fix = rättade fel. tools/filer.mjs och testen stoppar en version utan rad.
 const HISTORIK = [
+  { v: '0.23.0', d: '2026-12-29', ny: ['Sammanfattning: en ruta överst visar vilka checklistor som är kvar. Tryck på en rad för att gå till listan. Har lasten ett fel, står det först.'] },
   { v: '0.22.1', d: '2026-12-29', fix: ['Sök: ämnet som heter som ditt sökord visas först. Förut gav "gasol" diesel överst, och "klor" gav saltsyra.', 'Små knappar är större, så att du kan trycka med handskar. Till exempel kg eller liter, frågan om batteriet är skadat, och valen i godsdeklarationen.', 'Korta meddelanden längst ned visas längre.', 'Stor text i telefonen: knapparna längst ned och rubrikerna ryms på skärmen.'] },
   { v: '0.22.0', d: '2026-12-27', ny: ['Räkna: "Töm lasten" är nu en röd knapp med soptunna, överst på sidan. Appen frågar "Är du säker?" innan lasten tas bort.'] },
   { v: '0.21.0', d: '2026-12-27', ny: ['Räkna: när en vara ger 0 poäng står orsaken och källan under varan. Till exempel ger 1.4S inga poäng, oavsett mängd.'] },
@@ -1416,10 +1417,19 @@ function reqList(r) {
     + (G.some(chk) ? '<div class="chkreset"><button class="small" data-act="chkask">↺ Återställ</button></div>' : '')
     + G.map(x => { const st = chk(x) && chkState(r, x.k); return x.show ? `<h3>${x.t}</h3>${x.rows.map(row).join('')}` : `<details class="req${chk(x) ? ` chklist ${st.done ? 'done' : 'todo'}` : ''}" data-g="${x.k}"${S.grp.has(x.k) ? ' open' : ''}><summary>${x.t} <span class="muted">${chk(x) ? st.txt : x.rows.length + ' st'}</span></summary><div>${chk(x) ? chkBody(x) : x.rows.map(row).join('')}</div></details>`; }).join('');
 }
+// Rutan överst i Sammanfattning (användaren 2026-12-29). Säger aldrig att det är klart att köra, bara vad som är bockat.
+// Alla rader är alltid kvar, så att sidan inte hoppar när man bockar.
+function leftBox(r) {
+  const G = reqGroups(r.req), L = G.filter(x => CHK.includes(x.k)).map(x => ({ ...x, st: chkState(r, x.k) }));
+  const left = L.filter(x => x.st.n < x.rows.length).length, read = [...G.filter(x => !CHK.includes(x.k)).map(x => x.t), ...(r.warn.length ? ['Varningar'] : [])];
+  const head = r.over ? `<b class="no">Rätta lasten först</b><div>${esc(r.reason)}</div><button class="big" data-tab="1">Gå till Räkna</button>` : left ? `<b>Kvar innan ni kör: ${left} av ${L.length} listor</b>` : `<b class="ok">✓ Alla ${L.length} listor är bockade</b>`;
+  return `${head}${L.map(x => { const ok = x.st.n === x.rows.length; return `<button class="goto" data-act="goto" data-g="${x.k}"><span class="${ok ? 'ok' : 'no'}">${ok ? '✓' : '○'}</span><span class="grow">${x.t}</span><span class="muted">${x.st.n} av ${x.rows.length} ›</span></button>`; }).join('')}${read.length ? `<div class="muted">Läs också: ${read.join(', ')}.</div>` : ''}`;
+}
 function viewSummary() {
   const r = calc();
   let h = `<h1>Sammanfattning<span class="sp"></span><button class="small" data-act="tpl">Mallar</button></h1>`;
-  h += `<div class="card"><div class="row"><div class="grow">${r.items.length} artiklar · ${esc(r.name)}<br><span class="muted">Regler: ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'}</span></div><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b><button class="info-btn" data-act="explain" aria-label="Förklara lasten">i</button></div></div>`;
+  h += `<div class="card"><div class="row"><div class="grow">${r.items.length} ${r.items.length === 1 ? "artikel" : "artiklar"} · ${esc(r.name)}<br><span class="muted">Regler: ${S.mode === 'MIL' ? 'Militär (SäkI 13)' : 'Civil (ADR-S)'}</span></div><b class="${r.over ? 'no' : 'ok'}" style="font-size:20px">${r.level === 'FULL' ? fmt(r.points) : fmt(r.points) + ' / 1000'}</b><button class="info-btn" data-act="explain" aria-label="Förklara lasten">i</button></div></div>`;
+  if (r.items.length) h += `<div class="card" id="left">${leftBox(r)}</div>`;
   h += `<button class="big" data-act="dg" ${r.items.length ? '' : 'disabled'}>📄 Godsdeklaration (svenska / English) – PDF</button>`;
   if (!r.items.length) h += `<div class="card muted">Ingen last än. Gå till Räkna och lägg till artiklar, eller ladda en mall.</div>`;
   const mk = marking(r);
@@ -1948,6 +1958,7 @@ document.addEventListener('click', ev => {
     case 'dghall': if (it.hall === '-') delete it.hall; else it.hall = '-'; save(); dgSheet(); break;
     case 'dgpdf': dgPdf(S.dgLang || 'sv'); break;
     case 'print': sumPdf(); break;
+    case 'goto': { const g = b.dataset.g, d = [...document.querySelectorAll('details.req')].find(x => x.dataset.g === g); S.grp.add(g); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } break; }
     case 'chkask': sheet('<h2>Är du säker?</h2><p>Alla bockar i alla checklistor tas bort. Lasten ändras inte.</p><div class="row"><button class="grow" data-act="chkno">Nej</button><button class="grow" data-act="chkclr">Ja</button></div>', ''); break;
     case 'chkno': closeSheet(); break;
     case 'chkclr': store.set('chk', {}); closeSheet(); render(); toast('Alla bockar är borttagna'); break;
@@ -1964,7 +1975,7 @@ document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.act, i = +t.dataset.i;
   if (a === 'chk') { // ändra bara rubriken, så att sidan inte hoppar
     const c = chkGet(); if (t.checked) c[t.dataset.k] = Date.now(); else delete c[t.dataset.k]; store.set('chk', c);
-    const d = t.closest('details'), st = chkState(calc(), d.dataset.g); d.classList.toggle('done', st.done); d.classList.toggle('todo', !st.done); d.querySelector('summary .muted').textContent = st.txt;
+    const r = calc(), d = t.closest('details'), st = chkState(r, d.dataset.g); $('#left').innerHTML = leftBox(r); d.classList.toggle('done', st.done); d.classList.toggle('todo', !st.done); d.querySelector('summary .muted').textContent = st.txt;
   }
   else if (a === 'setqty') { S.items[i].qty = Math.max(0, num(t.value)); setPcs(S.items[i]); save(); render(); }
   else if (a === 'setpcs') { const x = S.items[i]; x.pcs = Math.max(0, num(t.value)); x.qty = clean(x.pcs * x.kgpc); save(); render(); }
